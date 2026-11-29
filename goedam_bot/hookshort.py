@@ -42,6 +42,7 @@ def short_yt(meta, head):
     name, tag = series(meta)
     title = f'{head} | {name} #shorts'
     if len(title) > 100: title = f'{head} #shorts'
+    if meta.get('short_title'): title = meta['short_title'][:100]   # 2026.11.27: 충격 훅 제목 (원고 json에 있으면 우선)
     desc = meta.get('desc', ''); first = desc.split('\n\n')[0].strip()
     sents = re.split(r'(?<=[.!?。])\s+', first); lead = ' '.join(sents[:2]).strip()
     notes = '\n'.join(l for l in desc.splitlines() if l.startswith('※'))

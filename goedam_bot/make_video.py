@@ -17,6 +17,7 @@ ENGINE = os.environ.get('VOICE_ENGINE', 'edge')
 # 목소리: 현수(이야기하듯 자연스러운 남자 음성) · 살짝 빠르게(+4%) · 낮게(-6Hz) · 작게 — 처지지 않고 빠져드는 서늘한 이야기꾼 톤 (2026.11.19 샘플 3번). EDGE_VOICE 로 바꿀 수 있음
 EDGE_VOICE, EDGE_RATE, EDGE_PITCH = os.environ.get('EDGE_VOICE') or 'ko-KR-HyunsuMultilingualNeural', os.environ.get('EDGE_RATE') or '+4%', os.environ.get('EDGE_PITCH') or '-6Hz'
 EDGE_VOLUME = os.environ.get('EDGE_VOLUME') or '-8%'
+MONOTONE = False   # True면 문단마다 속도·높이를 바꾸지 않음 (원톤 낭독)
 # 대사(남:/여:/댓글:) — 재연 목소리는 빠르고 생기 있게 (2026.11.21 밤 개선)
 #   남: 인준은 같은 문장이 9.6초로 느리고 기계적 → 가장 자연스러운 현수 음성을 이야기꾼보다 높고 빠르게
 #   여: 선희를 훨씬 빠르게 + 살짝 높게 / 댓글(게시판 글): 선희를 낮게, 담담하게
@@ -36,6 +37,7 @@ def voice_for(who, sents):
         return V, f'{r:+d}%', f'{p:+d}Hz', VOL
     def pct(x): return int(str(x).replace('%', '').replace('+', '') or 0)
     def hz(x): return int(str(x).replace('Hz', '').replace('+', '') or 0)
+    if MONOTONE: return EDGE_VOICE, f'{pct(EDGE_RATE):+d}%', f'{hz(EDGE_PITCH):+d}Hz', EDGE_VOLUME
     base_r, base_p = pct(EDGE_RATE) - 2, hz(EDGE_PITCH) + 2          # 기본을 살짝 느긋하고 덜 낮게 → 사람 말투에 가깝게
     avg = sum(len(x) for x in sents) / max(1, len(sents))
     r = base_r - 4 if avg < 14 else base_r + 3 if avg > 40 else base_r  # 짧고 긴장된 문단은 천천히, 긴 설명은 조금 빠르게

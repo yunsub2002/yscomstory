@@ -190,10 +190,13 @@ def main():
         print(f'남은 원고 {len(queue)}편 (이번 편 포함)', flush=True)
         txt = src.read_text(encoding='utf-8'); h = src.name
         title = next((l.lstrip('# ').strip() for l in txt.splitlines() if l.startswith('#')), src.stem); places = []
-        if os.environ.get('SUB_LINE', '1') == '1': txt = add_sub_line(txt)            # 앞부분 끝(2부 시작 전)에 구독 부탁 한 줄
+        if os.environ.get('SUB_LINE', '0') == '1': txt = add_sub_line(txt)   # 2026.11.29: 중간 구독 멘트 끔 (끝 화면에만 표시)            # 앞부분 끝(2부 시작 전)에 구독 부탁 한 줄
         sp = out / f'{name}.txt'; sp.write_text(txt, encoding='utf-8')
         print(f'\n===== {title} ({src.name}) =====', flush=True)
         if meta.get('rate'): mv.EDGE_RATE = meta['rate']   # 원고마다 말 속도를 따로 정할 수도 있음
+        D = getattr(mv, '_DEF', None) or (mv.EDGE_VOICE, mv.EDGE_PITCH, mv.EDGE_VOLUME); mv._DEF = D   # 2026.11.29: 원고마다 낭독 목소리 (예: 여성 원톤), 없으면 기본값
+        mv.EDGE_VOICE, mv.EDGE_PITCH, mv.EDGE_VOLUME = meta.get('voice', D[0]), meta.get('pitch', D[1]), meta.get('volume', D[2])
+        mv.MONOTONE = bool(meta.get('monotone'))
         items = mv.parse(txt); print(f'  문장 {len(items)}개 음성 합성 (속도 {mv.EDGE_RATE})', flush=True); table = mv.synth(items, BOT / '.tts_cache', src=txt)
         imgs = []
         if meta.get('images'):   # 이야기 장면 그림 (AI 생성, 무료) — 실패하면 기본 화면으로
