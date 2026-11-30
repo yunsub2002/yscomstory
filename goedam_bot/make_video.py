@@ -17,6 +17,7 @@ ENGINE = os.environ.get('VOICE_ENGINE', 'edge')
 # 목소리: 현수(이야기하듯 자연스러운 남자 음성) · 살짝 빠르게(+4%) · 낮게(-6Hz) · 작게 — 처지지 않고 빠져드는 서늘한 이야기꾼 톤 (2026.11.19 샘플 3번). EDGE_VOICE 로 바꿀 수 있음
 EDGE_VOICE, EDGE_RATE, EDGE_PITCH = os.environ.get('EDGE_VOICE') or 'ko-KR-HyunsuMultilingualNeural', os.environ.get('EDGE_RATE') or '+4%', os.environ.get('EDGE_PITCH') or '-6Hz'
 EDGE_VOLUME = os.environ.get('EDGE_VOLUME') or '-8%'
+BGM_FILE = 'bgm_horror.mp3'   # 2026.11.30: 원고마다 배경음 파일 (web/ 폴더)
 MONOTONE = False   # True면 문단마다 속도·높이를 바꾸지 않음 (원톤 낭독)
 # 대사(남:/여:/댓글:) — 재연 목소리는 빠르고 생기 있게 (2026.11.21 밤 개선)
 #   남: 인준은 같은 문장이 9.6초로 느리고 기계적 → 가장 자연스러운 현수 음성을 이야기꾼보다 높고 빠르게
@@ -220,7 +221,7 @@ def render(story_path, table, cache, out_mp4, res, channel, vbr, main=True, shor
         page.on('pageerror', lambda e: errs.append(str(e)))
         def serve(r):
             n = r.request.url.rsplit('/', 1)[1]
-            if n == '__bgm': return r.fulfill(path=str(ROOT / 'web' / 'bgm_horror.mp3'), content_type='audio/mpeg')
+            if n == '__bgm': return r.fulfill(path=str(ROOT / 'web' / BGM_FILE), content_type='audio/mpeg')
             if n.startswith('__img'): return r.fulfill(path=str(images[int(n[5:])]), content_type='image/jpeg')
             r.fulfill(path=str(cache / n), content_type='audio/mpeg' if n.endswith('.mp3') else 'audio/wav')
         page.route('http://aud.local/**', serve)

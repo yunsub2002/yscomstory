@@ -26,11 +26,11 @@
   ]
  },
  "look": "webtoon",
- "rate": "-18%",
+ "rate": "-10%",
  "voice": "ko-KR-SunHiNeural",
- "pitch": "-10Hz",
- "volume": "-6%",
- "monotone": true,
+ "pitch": "-16Hz",
+ "volume": "-4%",
+ "monotone": false,
  "images": [
   "a closed korean hypermarket at 1am, dark aisles, only emergency lights, empty, horror, no gore",
   "a laminated rule sheet with nine rules, one line blacked out with marker, flashlight, horror, no gore",
@@ -122,5 +122,12 @@
   "a small strawberry milk carton on a checkout counter conveyor belt, cold light, wide shot, eerie",
   "a checkout screen glowing with payment waiting text, dark store, wide shot, eerie",
   "a shopping cart rolling by itself down an empty appliance aisle, wide shot, eerie"
- ]
+ ],
+ "bgm_file": "bgm_horror2.mp3",
+ "fx": {
+  "bgm": 0.3,
+  "reverb": 0.12,
+  "gapK": 0.12,
+  "pauseK": 1.0
+ }
 }

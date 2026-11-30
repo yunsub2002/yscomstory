@@ -26,11 +26,11 @@
   ]
  },
  "look": "webtoon",
- "rate": "-15%",
+ "rate": "-10%",
  "voice": "ko-KR-SunHiNeural",
- "pitch": "-10Hz",
- "volume": "-6%",
- "monotone": true,
+ "pitch": "-16Hz",
+ "volume": "-4%",
+ "monotone": false,
  "images": [
   "an empty room with yellowed wallpaper and old damp carpet, buzzing fluorescent ceiling lights, liminal space, unsettling",
   "an endless yellow office corridor with mono-yellow walls, fluorescent tubes, no people, unsettling",
@@ -142,5 +142,12 @@
   "an empty storage room with dusty boxes, a closed window, flashlight beam, wide shot, eerie",
   "an empty water bottle and a phone charger on the floor below a hole in the wall, wide shot, eerie",
   "police flashlights in a narrow apartment hallway at night, wide shot, eerie"
- ]
+ ],
+ "bgm_file": "bgm_horror2.mp3",
+ "fx": {
+  "bgm": 0.3,
+  "reverb": 0.12,
+  "gapK": 0.12,
+  "pauseK": 1.0
+ }
 }

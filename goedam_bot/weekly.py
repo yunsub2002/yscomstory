@@ -197,6 +197,7 @@ def main():
         D = getattr(mv, '_DEF', None) or (mv.EDGE_VOICE, mv.EDGE_PITCH, mv.EDGE_VOLUME); mv._DEF = D   # 2026.11.29: 원고마다 낭독 목소리 (예: 여성 원톤), 없으면 기본값
         mv.EDGE_VOICE, mv.EDGE_PITCH, mv.EDGE_VOLUME = meta.get('voice', D[0]), meta.get('pitch', D[1]), meta.get('volume', D[2])
         mv.MONOTONE = bool(meta.get('monotone'))
+        mv.BGM_FILE = meta.get('bgm_file', 'bgm_horror.mp3')   # 2026.11.30: 원고마다 배경음
         items = mv.parse(txt); print(f'  문장 {len(items)}개 음성 합성 (속도 {mv.EDGE_RATE})', flush=True); table = mv.synth(items, BOT / '.tts_cache', src=txt)
         imgs = []
         if meta.get('images'):   # 이야기 장면 그림 (AI 생성, 무료) — 실패하면 기본 화면으로
@@ -205,7 +206,7 @@ def main():
                 subprocess.run([sys.executable, str(BOT / 'images.py'), str(src.with_suffix('.json')), str(out / 'imgs'), str(len(meta['images'])), str(sum(map(ord, src.name)) % 97)], check=True, timeout=6000)
                 imgs = [Path(l) for l in (out / 'imgs' / 'list.txt').read_text(encoding='utf-8').splitlines() if l.strip()]
             except Exception as e: print('  ! 장면 그림 실패 → 기본 화면으로:', e, flush=True); imgs = []
-        total = mv.render(sp, table, BOT / '.tts_cache', out / f'{name}.mp4', 1080, CHANNEL, 2.6e6, main=True, short=False, thumb=meta.get('thumb'), images=imgs)
+        total = mv.render(sp, table, BOT / '.tts_cache', out / f'{name}.mp4', 1080, CHANNEL, 2.6e6, main=True, short=False, thumb=meta.get('thumb'), images=imgs, opts=meta.get('fx'))
         thumb = out / f'{name}_thumb.png'; (out / f'{name}_썸네일.png').rename(thumb)
         eng = (out / f'{name}_유튜브.txt').read_text(encoding='utf-8')
         chap = ['0:00 시작'] + [re.sub(r'^(\d+:\d\d) 제\d+화 (\S+부) — ', r'\1 \2. ', l) for l in eng.splitlines() if re.match(r'^\d+:\d\d 제\d+화', l)]
