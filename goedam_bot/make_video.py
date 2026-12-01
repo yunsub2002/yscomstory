@@ -232,6 +232,7 @@ def render(story_path, table, cache, out_mp4, res, channel, vbr, main=True, shor
           TTS.get = async (text, voice) => { const f = table[text]; if (!f) throw new Error('음성 없음: ' + text);
             const ab = await (await fetch('http://aud.local/' + f)).arrayBuffer(); return await ac().decodeAudioData(ab); };
           document.querySelector('#script').value = src; }""", [src, table, res, channel, vbr, thumb, len(images or [])])
+        if not main and os.environ.get('SHORT_FAST', '1') == '1': opts = dict(opts or {}, shortFast=True)   # 2026.12.01 숏츠: 첫 0.15초에 목소리, 끝 카드 없이 반복 재생
         if opts: page.evaluate('o => Object.assign(S, o)', opts)          # 숏츠 라벨·처음/끝 문구 등
         page.click('#bMake'); page.wait_for_selector('#after:not([hidden])', timeout=1800000)
         total = page.evaluate('PROJ.total'); print(f'  길이 {total / 60:.1f}분', flush=True)

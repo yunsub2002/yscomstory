@@ -3,6 +3,7 @@ name: 괴담 영상 자동 제작
 on:
   schedule:
     - cron: '37 10 * * 1,4'   # 매주 월·목 19:37 (한국 시간) 제작 시작 → 약 20:30 업로드 · 25분 괴담 모음
+    - cron: '7 9 * * *'       # 매일 18:07 (한국 시간) 1분 미스터리 숏츠 1편 (2026.12.01)
   workflow_dispatch:
     inputs:
       mode:
@@ -55,7 +56,8 @@ jobs:
       - name: 영상 만들기 + 올리기
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ github.event.inputs.mode || 'episode' }}
+          MODE: ${{ github.event.schedule == '7 9 * * *' && 'onemin' || github.event.inputs.mode || 'episode' }}
+          ONEMIN_MAX: ${{ github.event.schedule == '7 9 * * *' && '1' || github.event.inputs.count || '5' }}
           SHORTS: '0'
           EP_DAYS: '0,3'
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
