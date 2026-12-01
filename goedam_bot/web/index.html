@@ -629,7 +629,7 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const VOICES = [['ko-KR-InJoonNeural', '인준 · 남 · 차분', 'm'], ['ko-KR-HyunsuNeural', '현수 · 남 · 부드러움', 'm'], ['ko-KR-BongJinNeural', '봉진 · 남 · 낮은 톤', 'm'], ['ko-KR-GookMinNeural', '국민 · 남', 'm'],
   ['ko-KR-SunHiNeural', '선희 · 여 · 잔잔', 'f'], ['ko-KR-JiMinNeural', '지민 · 여', 'f'], ['ko-KR-YuJinNeural', '유진 · 여', 'f'], ['ko-KR-SoonBokNeural', '순복 · 여 · 할머니', 'f']];
-const SFX_IDS = ['노크', '발소리', '심장', '바람', '종', '전화', '정적', '문', '차임'];
+const SFX_IDS = ['노크', '발소리', '심장', '바람', '종', '전화', '정적', '문', '차임', '방울', '끌림', '가지', '저음'];   // 2026.12.01 오컬트용: 방울·끌림·가지·저음
 const S = Object.assign({ engine: 'azure', key: '', region: 'koreacentral', main: 'ko-KR-InJoonNeural', sub: 'ko-KR-SunHiNeural', rate: -8, pitch: -3, bgm: .22, reverb: .2, channel: '', res: 1080, fps: 30, scenes: SCENE_IDS.join(',') },
   (() => { try { return JSON.parse(localStorage.getItem('horror-maker') || '{}'); } catch (e) { return {}; } })());
 const saveS = () => { try { localStorage.setItem('horror-maker', JSON.stringify(S)); } catch (e) { } };
@@ -712,7 +712,7 @@ async function buildProject(src) {
   scenes.push({ t: 0, id: P.items.find(x => x.k === 'scene') ? P.items.find(x => x.k === 'scene').id : nextAuto() }); lastScene = 0;
   for (const it of P.items) {
     if (it.k === 'scene') { if (SCENES[it.id]) { const L = scenes[scenes.length - 1]; if (L.id === it.id) { } else if (t - L.t < 2) L.id = it.id; else scenes.push({ t, id: it.id }); lastScene = t; } continue; }
-    if (it.k === 'sfx') { sfx.push({ t, id: it.id }); t += it.id === '정적' ? 1.1 : it.id === '노크' || it.id === '심장' || it.id === '발소리' ? .9 : .5; continue; }
+    if (it.k === 'sfx') { sfx.push({ t, id: it.id }); t += it.id === '정적' ? 1.1 : it.id === '방울' ? 1.4 : it.id === '저음' ? .6 : it.id === '노크' || it.id === '심장' || it.id === '발소리' || it.id === '끌림' ? .9 : .5; continue; }
     if (it.k === 'gap') { t += it.sec * (S.pauseK ?? 1); continue; }   // [쉼:n] — pauseK 로 전체 쉼 길이 조절 (괴담 영상 .7)
     if (it.k === 'chap') { t += .8; chapters.push({ t, place: it.place, title: it.title, n: chapters.length + 1 }); t += 1.6; continue; }   // 챕터 종소리 없음 (요청으로 뺌)
     if (t - lastScene > 32) { let id = nextAuto(); if (id === scenes[scenes.length - 1].id) id = nextAuto(); scenes.push({ t: t - .4, id }); lastScene = t; }
@@ -742,6 +742,11 @@ function sfx(ctx, out, id, t) {
     case '문': { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(140, t + .6); o.frequency.linearRampToValueAtTime(90, t + 1.3); const fl = ctx.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = 1100; fl.Q.value = 6;
       const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 18; lg.gain.value = 600; lfo.connect(lg).connect(fl.frequency); const a = ctx.createGain(); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.2, t + .1); a.gain.linearRampToValueAtTime(0, t + 1.35); o.connect(fl).connect(a).connect(out); o.start(t); o.stop(t + 1.4); lfo.start(t); lfo.stop(t + 1.4); break; }
     case '차임': break;   // 차임(종 비슷한 소리)도 사용 안 함
+    case '방울': { let r = 7; for (let i = 0; i < 26; i++) { r = (r * 37 + 11) % 101; const a = t + (i < 3 ? i * .35 : 1 + (r / 101) * 2.2), base = 2600 + (r % 9) * 210, g = i < 3 ? .05 : .025 + (r % 5) * .004;   // 신사 방울(스즈) 무리 — 처음 몇 개 → 한꺼번에
+        tone(a, base, base * .995, .45, g, 'sine'); tone(a, base * 2.76, base * 2.74, .25, g * .45, 'sine'); tone(a, base * 5.4, base * 5.38, .12, g * .2, 'sine'); } } break;
+    case '끌림': for (let i = 0; i < 14; i++) { const a = t + i * .11 + (i % 3) * .02; burst(a, 700 + (i % 4) * 90, .7, .22, .07, 'lowpass'); burst(a + .05, 180, 1.2, .3, .05, 'lowpass'); } break;   // 낙엽 위로 무거운 것을 끄는 소리 (낮은 음역, 치익 소리 없음)
+    case '가지': { burst(t, 1800, 2.5, .05, .22); burst(t + .012, 600, 1.5, .09, .18); tone(t, 320, 90, .08, .12, 'triangle'); burst(t + .7, 1500, 2.5, .04, .12); tone(t + .7, 280, 90, .07, .07, 'triangle'); } break;   // 나뭇가지 딱, 딱
+    case '저음': { for (const [f, d, v] of [[38, 0, .32], [41.5, 0, .22], [57, 0, .1]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; const a = ctx.createGain(); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(v, t + 1.6); a.gain.linearRampToValueAtTime(0, t + 4.2); o.connect(a).connect(out); o.start(t); o.stop(t + 4.3); } } break;   // 낮게 웅 하고 차오르는 불협 저음
   }
 }
 function bgm(ctx, out, total) { // 어두운 드론 + 바람 + 가끔 유리 울림
