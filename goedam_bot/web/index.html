@@ -629,8 +629,8 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const VOICES = [['ko-KR-InJoonNeural', '인준 · 남 · 차분', 'm'], ['ko-KR-HyunsuNeural', '현수 · 남 · 부드러움', 'm'], ['ko-KR-BongJinNeural', '봉진 · 남 · 낮은 톤', 'm'], ['ko-KR-GookMinNeural', '국민 · 남', 'm'],
   ['ko-KR-SunHiNeural', '선희 · 여 · 잔잔', 'f'], ['ko-KR-JiMinNeural', '지민 · 여', 'f'], ['ko-KR-YuJinNeural', '유진 · 여', 'f'], ['ko-KR-SoonBokNeural', '순복 · 여 · 할머니', 'f']];
-const SFXT = { 후루룩: 1.5, 쩝쩝: 2.4, 꿀꺽: .6, 젓가락: .45, 아삭: 1.1, 비닐: 1.2, 비비기: 2.6, 버너: 2.8, 돌풍: 2.6, 쾅: .6, 경보: 1.6 };   // 대신맨 효과음 길이(초)
-const SFX_IDS = ['노크', '발소리', '심장', '바람', '종', '전화', '정적', '문', '차임', '방울', '끌림', '가지', '저음', '후루룩', '쩝쩝', '꿀꺽', '젓가락', '아삭', '비닐', '비비기', '버너', '돌풍', '쾅', '경보'];   // 2026.12.04 대신맨: 먹방 ASMR·체험   // 2026.12.01 오컬트용: 방울·끌림·가지·저음
+const SFXT = { 후루룩: 1.5, 쩝쩝: 2.4, 꿀꺽: .6, 젓가락: .45, 아삭: 1.1, 비닐: 1.2, 비비기: 2.6, 버너: 2.8, 돌풍: 2.6, 쾅: .6, 경보: 1.6, 목탁: 1.6, 물방울: 1.2, 긁기: 2.2 };   // 대신맨 효과음 길이(초)
+const SFX_IDS = ['노크', '발소리', '심장', '바람', '종', '전화', '정적', '문', '차임', '방울', '끌림', '가지', '저음', '후루룩', '쩝쩝', '꿀꺽', '젓가락', '아삭', '비닐', '비비기', '버너', '돌풍', '쾅', '경보', '목탁', '물방울', '긁기'];   // 2026.12.04 대신맨: 먹방 ASMR·체험   // 2026.12.01 오컬트용: 방울·끌림·가지·저음
 const S = Object.assign({ engine: 'azure', key: '', region: 'koreacentral', main: 'ko-KR-InJoonNeural', sub: 'ko-KR-SunHiNeural', rate: -8, pitch: -3, bgm: .22, reverb: .2, channel: '', res: 1080, fps: 30, scenes: SCENE_IDS.join(',') },
   (() => { try { return JSON.parse(localStorage.getItem('horror-maker') || '{}'); } catch (e) { return {}; } })());
 const saveS = () => { try { localStorage.setItem('horror-maker', JSON.stringify(S)); } catch (e) { } };
@@ -754,6 +754,9 @@ function sfx(ctx, out, id, t) {
     case '돌풍': { const s = ctx.createBufferSource(); s.buffer = N; s.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = .8; f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(900, t + 1.3); f.frequency.linearRampToValueAtTime(350, t + 2.6); const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.26, t + 1.2); g.gain.linearRampToValueAtTime(0, t + 2.6); s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + 2.7); } break;   // 높은 곳 바람
     case '쾅': { burst(t, 160, 1, .32, .55, 'lowpass'); tone(t, 95, 38, .34, .5); } break;   // 책상 내리치는 소리
     case '경보': for (let i = 0; i < 4; i++) tone(t + i * .36, 1050, 1040, .2, .09, 'square'); break;   // 삐삐 경고음
+    case '목탁': for (let i = 0; i < 4; i++) { const a = t + i * .38; tone(a, 620, 560, .12, .22, 'triangle'); burst(a, 900, 5, .03, .12); } break;   // 아랫집 목탁 소리 (따각 따각)
+    case '물방울': for (let i = 0; i < 3; i++) { const a = t + i * .45; tone(a, 1500, 650, .07, .09); } break;   // 천장/배관 물 떨어지는 소리
+    case '긁기': for (let i = 0; i < 7; i++) { const a = t + i * .3; burst(a, 1200 + (i % 3) * 300, 5, .22, .07); burst(a + .05, 400, 2, .2, .05, 'lowpass'); } break;   // 바닥 밑에서 손톱으로 긁는 소리
     case '방울': { let r = 7; for (let i = 0; i < 26; i++) { r = (r * 37 + 11) % 101; const a = t + (i < 3 ? i * .35 : 1 + (r / 101) * 2.2), base = 2600 + (r % 9) * 210, g = i < 3 ? .05 : .025 + (r % 5) * .004;   // 신사 방울(스즈) 무리 — 처음 몇 개 → 한꺼번에
         tone(a, base, base * .995, .45, g, 'sine'); tone(a, base * 2.76, base * 2.74, .25, g * .45, 'sine'); tone(a, base * 5.4, base * 5.38, .12, g * .2, 'sine'); } } break;
     case '끌림': for (let i = 0; i < 14; i++) { const a = t + i * .11 + (i % 3) * .02; burst(a, 700 + (i % 4) * 90, .7, .22, .07, 'lowpass'); burst(a + .05, 180, 1.2, .3, .05, 'lowpass'); } break;   // 낙엽 위로 무거운 것을 끄는 소리 (낮은 음역, 치익 소리 없음)
