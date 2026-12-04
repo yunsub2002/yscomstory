@@ -13,12 +13,15 @@ VIVID = (', cinematic film still, 35mm photograph, night, deep shadows, high con
 NEG = 'text, watermark, logo, cartoon, anime, bright colors, cheerful, blood, gore'
 
 
-def grade(im, sat=.55):
+def grade(im, sat=.55, bright=False):
     """공포 영상 톤: 채도↓, 어둡게, 차가운 그림자, 대비, 비네트 → 1920×1080"""
     import numpy as np
     from PIL import Image, ImageFilter
     im = im.convert('RGB').resize((1920, 1080), Image.LANCZOS).filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
     a = np.asarray(im).astype('float32') / 255
+    if bright:   # 2026.12.04 대신맨: 밝고 따뜻한 웹툰 톤 (어둡게/차갑게 보정 안 함)
+        g = a.mean(axis=2, keepdims=True); a = np.clip(g + (a - g) * 1.08, 0, 1) * np.array([1.03, 1.0, .96])
+        return Image.fromarray((np.clip(a, 0, 1) * 255).astype('uint8'))
     g = a.mean(axis=2, keepdims=True); a = g + (a - g) * sat                      # 채도 (기본 55%, vivid 85%)
     a = np.clip((a - .5) * 1.12 + .5, 0, 1) ** 1.35 * .92                           # 대비↑, 어둡게
     a = a * np.array([.92, .97, 1.06])                                               # 차가운 색
@@ -40,6 +43,10 @@ def make(prompts, out_dir, seed=7, w=768, h=448, log=print, look=''):
                ', japanese horror film still, desaturated green tint, damp, eerie silence, film grain, no text',
                ', extreme close-up, shallow depth of field, dark, creepy texture, highly detailed, no text']
     steps = 2
+    BR = look == 'bright'
+    if BR:
+        style, sat, steps = (', colorful korean webtoon illustration, clean line art, cel shading, warm cinematic lighting, '
+                             'vivid appetizing colors, highly detailed, sharp focus, no text'), 1.0, 3
     if not photo and look in ('', 'occult', 'webtoon'):   # 2026.11.27: 기본 그림체 = 웹툰 느낌의 실사풍 그림, 장면마다 6가지 화풍을 돌려 다채롭게 ('photo' 로 예전 사진풍)
         look, sat, steps = 'webtoon', .72, 3
         OCC = [', dark semi-realistic korean webtoon illustration, digital painting, realistic proportions, soft shading, cinematic night lighting, muted colors, horror',
@@ -61,8 +68,8 @@ def make(prompts, out_dir, seed=7, w=768, h=448, log=print, look=''):
         f = out_dir / f'scene_{i:02d}_{hashlib.md5((p + str(seed) + look).encode()).hexdigest()[:8]}.jpg'
         if not f.exists():
             g = torch.Generator().manual_seed(seed * 100 + i)
-            im = pipe(prompt=p + (OCC[i % len(OCC)] if look in ('occult', 'webtoon') else style), negative_prompt=NEG, num_inference_steps=steps, guidance_scale=0.0, width=w, height=h, generator=g).images[0]
-            grade(im, sat).save(f, quality=90)
+            im = pipe(prompt=p + (OCC[i % len(OCC)] if look in ('occult', 'webtoon') else style), negative_prompt=('text, watermark, logo, blood, gore, horror, dark, scary, deformed hands, extra fingers' if BR else NEG), num_inference_steps=steps, guidance_scale=0.0, width=w, height=h, generator=g).images[0]
+            grade(im, sat, bright=BR).save(f, quality=90)
         paths.append(f)
         if i % 5 == 0: log(f'  그림 {i + 1}/{len(prompts)} ({time.time() - t0:.0f}초)')
     return paths

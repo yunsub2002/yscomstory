@@ -17,6 +17,9 @@ on:
       minutes:
         description: '목표 길이(분, 20~30)'
         default: '25'
+      script:
+        description: '특정 원고만 만들기 (예: dae01_취조실짜장면.txt, 비우면 순서대로)'
+        default: ''
 
 permissions:
   contents: write
@@ -67,5 +70,6 @@ jobs:
           MINUTES: ${{ github.event.inputs.minutes || '25' }}
           COUNT: ${{ github.event.inputs.count || '1' }}
           CHANNEL: ''
+          SCRIPT_NAME: ${{ github.event.inputs.script || '' }}
           BACKFILL_UPLOAD: '0'          # 1 이면 숏츠를 유튜브에 하루 5개까지 자동 업로드
         run: python goedam_bot/weekly.py

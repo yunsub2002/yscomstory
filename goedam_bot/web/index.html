@@ -629,7 +629,8 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const VOICES = [['ko-KR-InJoonNeural', '인준 · 남 · 차분', 'm'], ['ko-KR-HyunsuNeural', '현수 · 남 · 부드러움', 'm'], ['ko-KR-BongJinNeural', '봉진 · 남 · 낮은 톤', 'm'], ['ko-KR-GookMinNeural', '국민 · 남', 'm'],
   ['ko-KR-SunHiNeural', '선희 · 여 · 잔잔', 'f'], ['ko-KR-JiMinNeural', '지민 · 여', 'f'], ['ko-KR-YuJinNeural', '유진 · 여', 'f'], ['ko-KR-SoonBokNeural', '순복 · 여 · 할머니', 'f']];
-const SFX_IDS = ['노크', '발소리', '심장', '바람', '종', '전화', '정적', '문', '차임', '방울', '끌림', '가지', '저음'];   // 2026.12.01 오컬트용: 방울·끌림·가지·저음
+const SFXT = { 후루룩: 1.5, 쩝쩝: 2.4, 꿀꺽: .6, 젓가락: .45, 아삭: 1.1, 비닐: 1.2, 비비기: 2.6, 버너: 2.8, 돌풍: 2.6, 쾅: .6, 경보: 1.6 };   // 대신맨 효과음 길이(초)
+const SFX_IDS = ['노크', '발소리', '심장', '바람', '종', '전화', '정적', '문', '차임', '방울', '끌림', '가지', '저음', '후루룩', '쩝쩝', '꿀꺽', '젓가락', '아삭', '비닐', '비비기', '버너', '돌풍', '쾅', '경보'];   // 2026.12.04 대신맨: 먹방 ASMR·체험   // 2026.12.01 오컬트용: 방울·끌림·가지·저음
 const S = Object.assign({ engine: 'azure', key: '', region: 'koreacentral', main: 'ko-KR-InJoonNeural', sub: 'ko-KR-SunHiNeural', rate: -8, pitch: -3, bgm: .22, reverb: .2, channel: '', res: 1080, fps: 30, scenes: SCENE_IDS.join(',') },
   (() => { try { return JSON.parse(localStorage.getItem('horror-maker') || '{}'); } catch (e) { return {}; } })());
 const saveS = () => { try { localStorage.setItem('horror-maker', JSON.stringify(S)); } catch (e) { } };
@@ -712,7 +713,7 @@ async function buildProject(src) {
   scenes.push({ t: 0, id: P.items.find(x => x.k === 'scene') ? P.items.find(x => x.k === 'scene').id : nextAuto() }); lastScene = 0;
   for (const it of P.items) {
     if (it.k === 'scene') { if (SCENES[it.id]) { const L = scenes[scenes.length - 1]; if (L.id === it.id) { } else if (t - L.t < 2) L.id = it.id; else scenes.push({ t, id: it.id }); lastScene = t; } continue; }
-    if (it.k === 'sfx') { sfx.push({ t, id: it.id }); t += it.id === '정적' ? 1.1 : it.id === '방울' ? 1.4 : it.id === '저음' ? .6 : it.id === '노크' || it.id === '심장' || it.id === '발소리' || it.id === '끌림' ? .9 : .5; continue; }
+    if (it.k === 'sfx') { sfx.push({ t, id: it.id }); t += it.id === '정적' ? 1.1 : it.id === '방울' ? 1.4 : SFXT[it.id] !== undefined ? SFXT[it.id] : it.id === '저음' ? .6 : it.id === '노크' || it.id === '심장' || it.id === '발소리' || it.id === '끌림' ? .9 : .5; continue; }
     if (it.k === 'gap') { t += it.sec * (S.pauseK ?? 1); continue; }   // [쉼:n] — pauseK 로 전체 쉼 길이 조절 (괴담 영상 .7)
     if (it.k === 'chap') { t += .8; chapters.push({ t, place: it.place, title: it.title, n: chapters.length + 1 }); t += 1.6; continue; }   // 챕터 종소리 없음 (요청으로 뺌)
     if (t - lastScene > 32) { let id = nextAuto(); if (id === scenes[scenes.length - 1].id) id = nextAuto(); scenes.push({ t: t - .4, id }); lastScene = t; }
@@ -742,6 +743,17 @@ function sfx(ctx, out, id, t) {
     case '문': { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(140, t + .6); o.frequency.linearRampToValueAtTime(90, t + 1.3); const fl = ctx.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = 1100; fl.Q.value = 6;
       const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 18; lg.gain.value = 600; lfo.connect(lg).connect(fl.frequency); const a = ctx.createGain(); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.2, t + .1); a.gain.linearRampToValueAtTime(0, t + 1.35); o.connect(fl).connect(a).connect(out); o.start(t); o.stop(t + 1.4); lfo.start(t); lfo.stop(t + 1.4); break; }
     case '차임': break;   // 차임(종 비슷한 소리)도 사용 안 함
+    case '후루룩': { let r = 3; for (let i = 0; i < 22; i++) { r = (r * 29 + 7) % 97; const a = t + i * .052 + (r % 5) * .004; burst(a, 700 + i * 85 + (r % 7) * 40, 3.2, .075, .12 + (i < 4 ? i * .02 : .08) * (1 - i / 30)); } burst(t + 1.18, 2600, 2, .12, .16); tone(t + 1.2, 900, 500, .08, .03); } break;   // 면 빨아들이는 소리 (점점 빠르게, 끝에 쪽)
+    case '쩝쩝': for (let i = 0; i < 6; i++) { const a = t + i * .38 + (i % 2) * .03; burst(a, 1500 + (i % 3) * 200, 4, .05, .14); burst(a + .035, 420, 1.4, .07, .12, 'lowpass'); burst(a + .01, 4200, 6, .014, .04); } break;   // 쫀득하게 씹는 소리
+    case '꿀꺽': { tone(t, 190, 85, .2, .32); burst(t + .05, 320, 2, .13, .14, 'lowpass'); tone(t + .26, 140, 70, .12, .12); } break;
+    case '젓가락': { tone(t, 3300, 3200, .28, .07, 'triangle'); tone(t + .17, 2950, 2900, .22, .05, 'triangle'); } break;   // 젓가락이 그릇에 닿는 소리
+    case '아삭': for (let i = 0; i < 3; i++) { const a = t + i * .34; burst(a, 3100, 1.1, .045, .3); burst(a + .025, 1800, 1, .07, .2); burst(a + .06, 600, 1.2, .08, .1, 'lowpass'); } break;   // 단무지 씹는 소리
+    case '비닐': { let r = 5; for (let i = 0; i < 30; i++) { r = (r * 31 + 3) % 89; burst(t + (r / 89) * 1.1, 2500 + (r % 11) * 260, 2.5, .02 + (r % 3) * .01, .05 + (r % 4) * .02); } } break;   // 랩 벗기는 바스락
+    case '비비기': for (let i = 0; i < 9; i++) { const a = t + i * .27; burst(a, 650 + (i % 3) * 120, 1.6, .2, .1, 'lowpass'); burst(a + .08, 1300, 3, .09, .05); } break;   // 짜장 비비는 소리
+    case '버너': { const s = ctx.createBufferSource(); s.buffer = N; s.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.42, t + .15); g.gain.setValueAtTime(.42, t + 2.2); g.gain.linearRampToValueAtTime(0, t + 2.7); s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + 2.8); tone(t, 62, 55, 2.6, .18); } break;   // 열기구 버너 화르륵
+    case '돌풍': { const s = ctx.createBufferSource(); s.buffer = N; s.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = .8; f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(900, t + 1.3); f.frequency.linearRampToValueAtTime(350, t + 2.6); const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.26, t + 1.2); g.gain.linearRampToValueAtTime(0, t + 2.6); s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + 2.7); } break;   // 높은 곳 바람
+    case '쾅': { burst(t, 160, 1, .32, .55, 'lowpass'); tone(t, 95, 38, .34, .5); } break;   // 책상 내리치는 소리
+    case '경보': for (let i = 0; i < 4; i++) tone(t + i * .36, 1050, 1040, .2, .09, 'square'); break;   // 삐삐 경고음
     case '방울': { let r = 7; for (let i = 0; i < 26; i++) { r = (r * 37 + 11) % 101; const a = t + (i < 3 ? i * .35 : 1 + (r / 101) * 2.2), base = 2600 + (r % 9) * 210, g = i < 3 ? .05 : .025 + (r % 5) * .004;   // 신사 방울(스즈) 무리 — 처음 몇 개 → 한꺼번에
         tone(a, base, base * .995, .45, g, 'sine'); tone(a, base * 2.76, base * 2.74, .25, g * .45, 'sine'); tone(a, base * 5.4, base * 5.38, .12, g * .2, 'sine'); } } break;
     case '끌림': for (let i = 0; i < 14; i++) { const a = t + i * .11 + (i % 3) * .02; burst(a, 700 + (i % 4) * 90, .7, .22, .07, 'lowpass'); burst(a + .05, 180, 1.2, .3, .05, 'lowpass'); } break;   // 낙엽 위로 무거운 것을 끄는 소리 (낮은 음역, 치익 소리 없음)

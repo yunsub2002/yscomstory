@@ -27,8 +27,8 @@ GD_SUB_LINE = '[쉼:1]\n잠깐만요. 이런 이야기 좋아하신다면, 구�
 GD_SUB_DESC = ('🔔 매주 월·목 저녁 8시 반, 새 괴담이 올라옵니다. 구독하고 알림 설정해 두세요!\n'
                '👉 https://www.youtube.com/channel/UCTGBcatcPQOoK4NsiHCukuw?sub_confirmation=1\n')
 GD_FAMILY = ('\n\n📺 같이 보면 좋은 채널\n'
-             '· Dreamcore Sleep — 괴담 듣고 잠 안 올 때, 잠 오는 음악 https://www.youtube.com/@Moonsleep-g1c\n'
-             '· 세상의 모든 이야기 — 매일 1분 경제·생활 뉴스 https://www.youtube.com/@세상의모든이야기g1-c')
+             '· Dreamcore Sleep — 괴담 듣고 잠 안 올 때, 잠 오는 음악 https://www.youtube.com/channel/UCV2yZPs2ZaFXZE3x-gXfFBg?sub_confirmation=1\n'
+             '· 세상의 모든 이야기 — 매일 1분 경제·생활 뉴스 https://www.youtube.com/channel/UCD5Gs9LjsVi-42bzH9ZwzXA?sub_confirmation=1')
 
 
 def add_sub_line(txt):
@@ -184,6 +184,8 @@ def main():
         allp = [p for p in sorted((BOT / 'scripts').glob('*.txt')) if p.name != '순서.txt']
         allp.sort(key=lambda p: (order.index(p.name) if p.name in order else 999, p.name))
         queue = [p for p in allp if p.name not in done]
+        if os.environ.get('SCRIPT_NAME'):   # 2026.12.04: 특정 원고만 지정해서 (예: 대신맨 — 세모이 채널용)
+            queue = [p for p in allp if p.name == os.environ['SCRIPT_NAME'].strip()] or queue[:0]
         if not queue:
             print('\n새 원고가 없습니다. 대화창에서 "괴담 원고 더 써줘"라고 하면 새 원고를 받아 업데이트_적용.bat 로 넣을 수 있습니다.', flush=True); return
         src = queue[0]; meta = json.loads(src.with_suffix('.json').read_text(encoding='utf-8')) if src.with_suffix('.json').exists() else {}
@@ -206,13 +208,14 @@ def main():
                 subprocess.run([sys.executable, str(BOT / 'images.py'), str(src.with_suffix('.json')), str(out / 'imgs'), str(len(meta['images'])), str(sum(map(ord, src.name)) % 97)], check=True, timeout=6000)
                 imgs = [Path(l) for l in (out / 'imgs' / 'list.txt').read_text(encoding='utf-8').splitlines() if l.strip()]
             except Exception as e: print('  ! 장면 그림 실패 → 기본 화면으로:', e, flush=True); imgs = []
-        total = mv.render(sp, table, BOT / '.tts_cache', out / f'{name}.mp4', 1080, CHANNEL, 2.6e6, main=True, short=False, thumb=meta.get('thumb'), images=imgs, opts=meta.get('fx'))
+        CH = meta.get('channel', CHANNEL)
+        total = mv.render(sp, table, BOT / '.tts_cache', out / f'{name}.mp4', 1080, CH, 2.6e6, main=True, short=False, thumb=meta.get('thumb'), images=imgs, opts=meta.get('fx'))
         thumb = out / f'{name}_thumb.png'; (out / f'{name}_썸네일.png').rename(thumb)
         eng = (out / f'{name}_유튜브.txt').read_text(encoding='utf-8')
         chap = ['0:00 시작'] + [re.sub(r'^(\d+:\d\d) 제\d+화 (\S+부) — ', r'\1 \2. ', l) for l in eng.splitlines() if re.match(r'^\d+:\d\d 제\d+화', l)]
         desc = meta.get('desc', title); cut = desc.find('\n\n※')
         desc = (desc[:cut] if cut > 0 else desc) + '\n\n📖 목차\n' + '\n'.join(chap) + (desc[cut:] if cut > 0 else '')
-        desc = add_sub_desc(desc)
+        desc = (desc[:cut] + '\n\n' + meta['sub_desc'] + desc[cut:] if cut > 0 else desc + '\n\n' + meta['sub_desc']) if meta.get('sub_desc') else add_sub_desc(desc)
         yt = f"[제목]\n{meta.get('yt_title', title)}\n\n[설명]\n{desc}\n\n[태그]\n{', '.join(meta.get('tags', ['괴담', '미스터리']))}"
         sv = None; splace = ''
         files = [out / f'{name}.mp4', thumb]
@@ -220,8 +223,9 @@ def main():
         hs = None
         if os.environ.get('HOOK_SHORT', '1') == '1':                                  # 도입부 세로 숏츠도 함께 (같은 장면 그림 재사용)
             try:
-                print('\n  --- 도입부 숏츠 ---', flush=True); hs = HS.from_script(src, out, name, CHANNEL, imgs=imgs[:4], log=lambda s: print(s, flush=True))
+                print('\n  --- 도입부 숏츠 ---', flush=True); hs = HS.from_script(src, out, name, CH, imgs=imgs[:4], log=lambda s: print(s, flush=True))
             except Exception as e: print('  ! 도입부 숏츠 건너뜀:', e, flush=True); hs = None
+        if hs and meta.get('short_yt'): hs['yt'] = meta['short_yt']   # 대신맨 등: 숏츠 제목·설명 직접 지정
         if hs:
             files.append(hs['file']); sj = gd / 'thumbs' / f'{name}_s.jpg'; HS.frame_jpg(hs['file'], sj)
             entry.update(short_url=base + hs['file'].name, short_yt=hs['yt'], short_thumb=sj.name, short_sec=hs['sec'])
