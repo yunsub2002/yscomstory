@@ -29,9 +29,13 @@ def is_real(meta):
 def hook_script(txt, meta):
     """원고에서 도입부만 떼어 숏츠 원고로"""
     lines = txt.splitlines(); hook = []
+    has_ch = any(l.startswith('[챕터') for l in lines)
+    n = 0
     for l in lines[1:]:
         if l.startswith('[챕터'): break
         hook.append(l)
+        if not l.startswith('['): n += len(l)
+        if not has_ch and n > 330 and l.strip().endswith(('.', '?', '!', '요', '다')): break   # 2026.12.04: 챕터 표시 없는 원고는 앞 330자 정도만 (숏츠 60초 안)
     while hook and (not hook[-1].strip() or hook[-1].startswith('[쉼')): hook.pop()
     head = ' '.join(meta.get('thumb', {}).get('lines', [])) or lines[0].lstrip('# ').strip()
     end = ('나머지 기록은, 본편에서.' if is_real(meta) else '이 이야기의 끝은, 본편에서.')   # 2026.12.01: 짧게 끝내고 바로 처음으로 반복

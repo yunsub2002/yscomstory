@@ -164,6 +164,9 @@ def all_places():
     return list(dict.fromkeys(re.findall(r"place: '([^']+)'", src)))
 
 
+_PICK = [0]
+
+
 def main():
     sh('git', 'config', '--global', 'user.name', 'goedam-bot'); sh('git', 'config', '--global', 'user.email', 'goedam-bot@users.noreply.github.com')
     root, br, gd = pages_dir(); (gd / 'thumbs').mkdir(parents=True, exist_ok=True)
@@ -184,8 +187,11 @@ def main():
         allp = [p for p in sorted((BOT / 'scripts').glob('*.txt')) if p.name != '순서.txt']
         allp.sort(key=lambda p: (order.index(p.name) if p.name in order else 999, p.name))
         queue = [p for p in allp if p.name not in done]
-        if os.environ.get('SCRIPT_NAME'):   # 2026.12.04: 특정 원고만 지정해서 (예: 대신맨 — 세모이 채널용)
-            queue = [p for p in allp if p.name == os.environ['SCRIPT_NAME'].strip()] or queue[:0]
+        if os.environ.get('SCRIPT_NAME'):   # 2026.12.04: 특정 원고만 지정 (쉼표로 여러 편 → 한 번 실행에 순서대로, 이미 만든 편도 다시)
+            names = [x.strip() for x in os.environ['SCRIPT_NAME'].split(',') if x.strip()]
+            k = _PICK[0] if _PICK[0] < len(names) else len(names) - 1; _PICK[0] += 1
+            queue = [p for p in allp if p.name == names[k]] or queue[:0]
+            db = [v for v in db if v.get('script') != names[k]]   # 같은 원고 예전 기록은 새 것으로 교체
         if not queue:
             print('\n새 원고가 없습니다. 대화창에서 "괴담 원고 더 써줘"라고 하면 새 원고를 받아 업데이트_적용.bat 로 넣을 수 있습니다.', flush=True); return
         src = queue[0]; meta = json.loads(src.with_suffix('.json').read_text(encoding='utf-8')) if src.with_suffix('.json').exists() else {}
