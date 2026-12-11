@@ -12,7 +12,7 @@ BOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(BOT))
 FONT = next((p for p in ['/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', '/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc', 'C:/Windows/Fonts/malgunbd.ttf'] if os.path.exists(p)), None)
 REAL = ('실화', '미제', '사건', '미스터리', '컨저링')
-LABEL = os.environ.get('SHORT_LABEL', '이상한 이야기 귀담')
+LABEL = os.environ.get('SHORT_LABEL', '3시33분 괴담')
 
 
 def series(meta):

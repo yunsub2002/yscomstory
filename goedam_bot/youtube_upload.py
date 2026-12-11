@@ -43,6 +43,8 @@ def parse_yt(txt):
     for t in ','.join(sec.get('태그', [])).split(','):
         t = t.strip().replace('<', '').replace('>', '')
         if t and t not in tags and n + len(t) + 3 < 480: tags.append(t); n += len(t) + 3
+    if not title or title[:4].isdigit() and '년' in title[:8] and len(title) < 16:
+        raise ValueError('제목이 비었거나 날짜뿐이에요 — 업로드를 멈춥니다 (json 의 yt_title 확인)')
     return title, desc, tags
 
 
