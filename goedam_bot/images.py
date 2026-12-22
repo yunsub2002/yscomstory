@@ -43,8 +43,11 @@ def make(prompts, out_dir, seed=7, w=768, h=448, log=print, look=''):
                ', japanese horror film still, desaturated green tint, damp, eerie silence, film grain, no text',
                ', extreme close-up, shallow depth of field, dark, creepy texture, highly detailed, no text']
     steps = 2
-    BR = look == 'bright'
-    if BR:
+    BR = look in ('bright', 'vlog')
+    if look == 'vlog':   # 2026.12.22 대신맨 실사 브이로그 톤: 사람·음식을 사진처럼 (손은 화면 밖으로 빼는 구도 권장)
+        style, sat, steps = (', candid photo, korean travel vlog still, natural daylight, realistic skin texture, appetizing korean food photography, '
+                             'shallow depth of field, 35mm lens, sharp focus, highly detailed, no text'), 1.0, 4
+    elif BR:
         style, sat, steps = (', colorful korean webtoon illustration, clean line art, cel shading, warm cinematic lighting, '
                              'vivid appetizing colors, highly detailed, sharp focus, no text'), 1.0, 3
     if not photo and look in ('', 'occult', 'webtoon'):   # 2026.11.27: 기본 그림체 = 웹툰 느낌의 실사풍 그림, 장면마다 6가지 화풍을 돌려 다채롭게 ('photo' 로 예전 사진풍)
