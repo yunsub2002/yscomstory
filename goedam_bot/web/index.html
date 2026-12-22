@@ -257,7 +257,7 @@ function drawScene(o, sc, t, u, alpha = 1, drift = 0) {
   else o.setTransform(cam.s, 0, 0, cam.s, cam.x, cam.y);
   o.drawImage(sc.c, 0, 0); o.setTransform(1, 0, 0, 1, 0, 0);
   if (M) motionFX(o, sc.mo, t, t - (sc.t0 || 0), alpha);
-  if (alpha >= .999) sc.anim(o, t, cam); else { o.save(); o.globalAlpha = alpha; sc.anim(o, t, cam); o.restore(); }
+  if (alpha >= .999) sc.anim(o, t, cam, sc); else { o.save(); o.globalAlpha = alpha; sc.anim(o, t, cam, sc); o.restore(); }
   o.globalAlpha = 1;
 }
 // 2026.12.22 대신맨: 장면 움직임 — climb(걷는 흔들림) pant(숨 헐떡) wind(산바람) eat(씹기) bite(베어 물기) slurp(빨아들이기) drink(들이켜기) cheers(건배) push(천천히 다가가기) + steam/sizzle 오버레이
@@ -670,6 +670,241 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const VOICES = [['ko-KR-InJoonNeural', '인준 · 남 · 차분', 'm'], ['ko-KR-HyunsuNeural', '현수 · 남 · 부드러움', 'm'], ['ko-KR-BongJinNeural', '봉진 · 남 · 낮은 톤', 'm'], ['ko-KR-GookMinNeural', '국민 · 남', 'm'],
   ['ko-KR-SunHiNeural', '선희 · 여 · 잔잔', 'f'], ['ko-KR-JiMinNeural', '지민 · 여', 'f'], ['ko-KR-YuJinNeural', '유진 · 여', 'f'], ['ko-KR-SoonBokNeural', '순복 · 여 · 할머니', 'f']];
+// =================== 2026.12.22 대신맨 움직이는 만화 (절차 애니메이션 · 효과음·목소리에 맞춰 움직임) ===================
+// [장면:T_climb] 처럼 쓰면 그 장면은 캐릭터 애니메이션. 먹는 동작은 [효과:바삭/쩝쩝/꼴깍/호로록/후후/따르기/사발/탁/꿀꺽] 시점에 맞춰 자동으로 움직임
+const TC = { skin: '#f6c9a0', skinD: '#e2a77c', hair: '#1d1a1a', band: '#e0242b', jacket: '#23262d', jacketL: '#3a3f4a', hoodie: '#8b929c', hoodieL: '#a8aeb6', pants: '#2e3440', boot: '#4a3426', mouth: '#7a1f24', tongue: '#e46b6b' };
+const tcl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, tease = v => { v = tcl(v); return v * v * (3 - 2 * v); }, tlerp = (a, b, k) => a + (b - a) * k;
+const tlp = (p, q, k) => ({ x: tlerp(p.x, q.x, k), y: tlerp(p.y, q.y, k) });
+function tEnv(c) { if (c._env) return c._env; const d = c.buf.getChannelData(0), sr = c.buf.sampleRate, hop = Math.round(sr / 40), n = Math.ceil(d.length / hop), e = new Float32Array(n); let mx = 1e-4;
+  for (let i = 0; i < n; i++) { let s = 0, m = 0; for (let j = i * hop, k = Math.min(d.length, j + hop); j < k; j += 3) { s += d[j] * d[j]; m++; } e[i] = Math.sqrt(s / Math.max(1, m)); if (e[i] > mx) mx = e[i]; }
+  for (let i = 0; i < n; i++) e[i] = tcl(e[i] / mx * 1.6); return (c._env = e); }
+function tTalk(t) { const P = PROJ; if (!P || !P.clips) return 0; for (const c of P.clips) { if (c.t > t) break; if (t < c.t + c.dur && c.buf) { const e = tEnv(c); return e[Math.min(e.length - 1, Math.floor((t - c.t) * 40))] || 0; } } return 0; }
+function tEv(t, ids, pre, post) { const P = PROJ; if (!P || !P.sfx) return null; let best = null; for (const e of P.sfx) { if (e.t - pre > t) break; if (ids.includes(e.id) && t <= e.t + post) best = e; } return best; }
+function tCount(t, id) { let n = 0; if (PROJ && PROJ.sfx) for (const e of PROJ.sfx) { if (e.t > t) break; if (e.id === id) n++; } return n; }
+const tBlink = t => { const p = (t + 1.3) % 3.7; return p < .12 ? Math.sin(p / .12 * Math.PI) : 0; };
+function tLimb(o, a, b, w, col) { o.strokeStyle = col; o.lineWidth = w; o.lineCap = 'round'; o.beginPath(); o.moveTo(a.x, a.y); o.lineTo(b.x, b.y); o.stroke(); }
+function tIK(s, h, l1, l2, bend) { const dx = h.x - s.x, dy = h.y - s.y; let d = Math.hypot(dx, dy); const D = Math.min(d, l1 + l2 - .01); const a = Math.atan2(dy, dx), c = tcl((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1), ang = a + bend * Math.acos(c);
+  const e = { x: s.x + Math.cos(ang) * l1, y: s.y + Math.sin(ang) * l1 }; return e; }
+function tCirc(o, x, y, r, col) { o.fillStyle = col; o.beginPath(); o.arc(x, y, r, 0, Math.PI * 2); o.fill(); }
+function tEll(o, x, y, rx, ry, col, rot = 0) { o.fillStyle = col; o.beginPath(); o.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), rot, 0, Math.PI * 2); o.fill(); }
+function tRR(o, x, y, w, h, r, col) { o.fillStyle = col; o.beginPath(); o.roundRect ? o.roundRect(x, y, w, h, r) : o.rect(x, y, w, h); o.fill(); }
+// ---------- 들고 있는 물건 ----------
+function tItem(o, it, h, s, ang, t) {
+  o.save(); o.translate(h.x, h.y); o.rotate(ang || 0);
+  if (it.k === 'chop') { o.strokeStyle = '#c99a5b'; o.lineWidth = 5 * s; o.lineCap = 'round'; o.beginPath(); o.moveTo(-6 * s, 10 * s); o.lineTo(-10 * s, -110 * s); o.moveTo(6 * s, 10 * s); o.lineTo(-2 * s, -112 * s); o.stroke();
+    if (it.food) { const k = it.food, sz = (it.left ?? 1); o.save(); o.translate(-6 * s, -112 * s);
+      if (k === 'pajeon' && sz > .05) { o.fillStyle = '#e2a33a'; o.beginPath(); o.moveTo(-34 * s * sz, -6 * s); o.quadraticCurveTo(0, -30 * s * sz, 34 * s * sz, -8 * s); o.lineTo(30 * s * sz, 14 * s); o.quadraticCurveTo(0, 22 * s, -30 * s * sz, 12 * s); o.closePath(); o.fill();
+        o.fillStyle = '#9a5a17'; for (let i = 0; i < 6; i++) tCirc(o, (-24 + i * 9) * s * sz, (i % 2 ? 6 : -4) * s, 3.2 * s, '#9a5a17'); o.strokeStyle = '#4f9a3a'; o.lineWidth = 4 * s; o.beginPath(); o.moveTo(-20 * s * sz, 2 * s); o.lineTo(18 * s * sz, -2 * s); o.stroke();
+        if (sz < 1) { o.globalCompositeOperation = 'destination-out'; tCirc(o, 34 * s * sz, 0, 16 * s, '#000'); o.globalCompositeOperation = 'source-over'; } }
+      if (k === 'pork' && sz > .05) { tEll(o, 0, 0, 20 * s * sz, 13 * s, '#c96a4a'); tEll(o, -4 * s, -3 * s, 10 * s * sz, 5 * s, '#f0c9a8'); }
+      o.restore(); } }
+  else if (it.k === 'spoon') { o.strokeStyle = '#cfd4da'; o.lineWidth = 6 * s; o.lineCap = 'round'; o.beginPath(); o.moveTo(0, 8 * s); o.lineTo(-4 * s, -80 * s); o.stroke(); tEll(o, -5 * s, -98 * s, 20 * s, 14 * s, '#cfd4da'); if (it.full !== false) tEll(o, -5 * s, -99 * s, 16 * s, 9 * s, '#c8361f'); }
+  else if (it.k === 'bowl') { const L = it.level ?? .7; tEll(o, 0, -10 * s, 70 * s, 18 * s, '#e9dfcf'); o.fillStyle = '#d8ccb8'; o.beginPath(); o.moveTo(-70 * s, -10 * s); o.quadraticCurveTo(-60 * s, 50 * s, 0, 52 * s); o.quadraticCurveTo(60 * s, 50 * s, 70 * s, -10 * s); o.closePath(); o.fill();
+    tEll(o, 0, -10 * s, 62 * s, 14 * s, '#c9bfae'); if (L > .02) tEll(o, 0, -10 * s + (1 - L) * 10 * s, 58 * s * (.75 + L * .25), 11 * s * (.7 + L * .3), '#f4f0e4'); }
+  else if (it.k === 'kettle') { o.fillStyle = '#d4a637'; o.beginPath(); o.moveTo(-50 * s, -40 * s); o.lineTo(40 * s, -40 * s); o.lineTo(52 * s, 40 * s); o.lineTo(-58 * s, 40 * s); o.closePath(); o.fill(); tEll(o, -2 * s, -40 * s, 45 * s, 10 * s, '#e8c35a');
+    o.strokeStyle = '#d4a637'; o.lineWidth = 12 * s; o.beginPath(); o.moveTo(-55 * s, 10 * s); o.lineTo(-100 * s, -30 * s); o.stroke(); o.lineWidth = 6 * s; o.beginPath(); o.arc(0, -40 * s, 34 * s, Math.PI, 0); o.stroke(); }
+  else if (it.k === 'bottle') { tRR(o, -16 * s, -110 * s, 32 * s, 110 * s, 10 * s, 'rgba(160,210,240,.85)'); tRR(o, -10 * s, -128 * s, 20 * s, 20 * s, 4 * s, '#2f7fd0'); tRR(o, -16 * s, -70 * s, 32 * s, 26 * s, 2 * s, '#ffffff'); }
+  else if (it.k === 'pole') { o.strokeStyle = '#6b7280'; o.lineWidth = 6 * s; o.lineCap = 'round'; o.beginPath(); o.moveTo(0, -20 * s); o.lineTo(0, it.len * s); o.stroke(); tCirc(o, 0, -22 * s, 8 * s, '#111'); }
+  o.restore(); }
+// ---------- 앞모습 캐릭터 ----------
+// p: { x, y(허리), s, outfit, tilt, lean, eyes:'open|happy|squint|wide|closed', mouth:0~1, mShape:'talk|o|purse|grin|pant|chomp', cheek:0~1, gulp:0~1, sweat:0~1, blush:0~1, lh, rh(손 위치), lhIt, rhIt, wind, breathe, arms:'up' }
+function tGuyFront(o, p, t) {
+  const s = p.s, X = p.x, Y = p.y, out = p.outfit === 'hoodie' ? [TC.hoodie, TC.hoodieL] : [TC.jacket, TC.jacketL];
+  const br = Math.sin(t * 2 * Math.PI * (p.breathe || .25)) * (p.breathAmp ?? 4) * s;
+  o.save(); o.translate(X, Y); o.rotate(p.lean || 0); o.translate(-X, -Y);
+  // 몸통
+  const tw = 230 * s, th = 250 * s + br, tx = X - tw / 2, ty = Y - th;
+  tRR(o, tx, ty, tw, th + 30 * s, 70 * s, out[0]); tRR(o, tx + 18 * s, ty + 14 * s, tw - 36 * s, 26 * s, 13 * s, out[1]);
+  if (p.outfit !== 'hoodie') { o.strokeStyle = '#5a606b'; o.lineWidth = 4 * s; o.beginPath(); o.moveTo(X, ty + 20 * s); o.lineTo(X, Y + 20 * s); o.stroke(); }
+  const sh = { l: { x: X - 95 * s, y: ty + 45 * s }, r: { x: X + 95 * s, y: ty + 45 * s } };
+  // 목 + 꿀꺽
+  const hx = X + (p.headX || 0) * s, hy = ty - 88 * s + (p.headY || 0) * s;
+  tRR(o, X - 30 * s, ty - 40 * s, 60 * s, 60 * s, 20 * s, TC.skinD);
+  if (p.gulp > 0) tEll(o, X, ty - 30 * s + (1 - p.gulp) * 26 * s, 14 * s, 9 * s * p.gulp + 2 * s, TC.skin);
+  // 팔 (뒤쪽 그리기 전에 몸통 위로)
+  const arm = (side, hand, it, itAng) => { const S0 = sh[side], bend = side === 'l' ? -1 : 1; const H = hand || { x: S0.x + (side === 'l' ? -10 : 10) * s, y: Y + 10 * s };
+    const E = tIK(S0, H, 120 * s, 115 * s, bend); tLimb(o, S0, E, 52 * s, out[0]); tLimb(o, E, H, 44 * s, out[0]); tLimb(o, { x: tlerp(E.x, H.x, .82), y: tlerp(E.y, H.y, .82) }, H, 40 * s, out[1]);
+    if (it) tItem(o, it, H, s, itAng ?? (side === 'l' ? -.15 : .15), t); tCirc(o, H.x, H.y, 24 * s, TC.skin); tEll(o, H.x + (side === 'l' ? 10 : -10) * s, H.y - 14 * s, 9 * s, 13 * s, TC.skinD, side === 'l' ? .5 : -.5); };
+  // 머리
+  o.save(); o.translate(hx, hy); o.rotate(p.tilt || 0);
+  tEll(o, 0, 0, 98 * s, 104 * s, TC.skin);                                   // 얼굴
+  tEll(o, -96 * s, 8 * s, 16 * s, 24 * s, TC.skinD); tEll(o, 96 * s, 8 * s, 16 * s, 24 * s, TC.skinD);   // 귀
+  o.fillStyle = TC.hair; o.beginPath(); o.ellipse(0, -48 * s, 102 * s, 66 * s, 0, Math.PI, 0); o.lineTo(100 * s, -30 * s); o.quadraticCurveTo(60 * s, -58 * s, 0, -54 * s); o.quadraticCurveTo(-60 * s, -58 * s, -100 * s, -30 * s); o.closePath(); o.fill();
+  // 머리띠 + 매듭 꼬리 (바람에 날림)
+  o.fillStyle = TC.band; o.beginPath(); o.moveTo(-101 * s, -46 * s); o.quadraticCurveTo(0, -76 * s, 101 * s, -46 * s); o.lineTo(100 * s, -22 * s); o.quadraticCurveTo(0, -50 * s, -100 * s, -22 * s); o.closePath(); o.fill();
+  const wv = (p.wind || .3); for (let k = 0; k < 2; k++) { o.beginPath(); o.moveTo(96 * s, -36 * s); const ex = 150 * s + wv * 40 * s, ey = (-10 + k * 26) * s + Math.sin(t * (6 + wv * 10) + k) * (8 + wv * 14) * s; o.quadraticCurveTo(122 * s, (-34 + k * 10) * s + Math.sin(t * 7 + k) * 6 * s, ex, ey); o.lineWidth = 14 * s; o.strokeStyle = TC.band; o.lineCap = 'round'; o.stroke(); }
+  // 볼 (씹을 때 빵빵) + 홍조
+  const ck = p.cheek || 0; if (ck > 0) { tEll(o, -62 * s, 38 * s, (24 + ck * 16) * s, (20 + ck * 12) * s, '#f3bb8f'); tEll(o, 62 * s, 38 * s, (24 + ck * 16) * s, (20 + ck * 12) * s, '#f3bb8f'); }
+  if (p.blush) { o.globalAlpha = p.blush * .55; tEll(o, -58 * s, 34 * s, 22 * s, 12 * s, '#ff6b6b'); tEll(o, 58 * s, 34 * s, 22 * s, 12 * s, '#ff6b6b'); o.globalAlpha = 1; }
+  // 눈썹·눈
+  const ey = -6 * s, bl = tBlink(t), E = p.eyes || 'open';
+  o.strokeStyle = TC.hair; o.lineWidth = 7 * s; o.lineCap = 'round';
+  const bro = E === 'squint' ? 10 : E === 'wide' ? -10 : E === 'happy' ? -4 : 0; o.beginPath(); o.moveTo(-60 * s, (-34 + bro) * s); o.lineTo(-22 * s, (-40 + (E === 'squint' ? 14 : 0)) * s); o.moveTo(60 * s, (-34 + bro) * s); o.lineTo(22 * s, (-40 + (E === 'squint' ? 14 : 0)) * s); o.stroke();
+  for (const sx of [-40, 40]) { if (E === 'happy' || E === 'closed') { o.lineWidth = 6 * s; o.beginPath(); o.arc(sx * s, ey + (E === 'happy' ? 6 : 0) * s, 14 * s, E === 'happy' ? Math.PI * 1.1 : .1, E === 'happy' ? Math.PI * 1.9 : Math.PI - .1); o.stroke(); }
+    else if (E === 'squint') { o.lineWidth = 6 * s; o.beginPath(); o.moveTo((sx - 15) * s, ey); o.lineTo((sx + 15) * s, ey + 2 * s); o.stroke(); }
+    else { const ry = (E === 'wide' ? 17 : 13) * s * (1 - bl * .92); tEll(o, sx * s, ey, 12 * s, ry, '#fff'); tEll(o, sx * s + (p.look || 0) * 4 * s, ey + 1 * s, 7 * s, Math.min(ry, 8 * s), '#231c1a'); } }
+  tEll(o, 0, 18 * s, 9 * s, 7 * s, TC.skinD);   // 코
+  // 입
+  const m = tcl(p.mouth || 0), ms = p.mShape || 'talk', my = 50 * s;
+  if (ms === 'purse') { tEll(o, 0, my, 10 * s, 9 * s, TC.mouth); }
+  else if (ms === 'o') { tEll(o, 0, my, (12 + m * 6) * s, (10 + m * 10) * s, TC.mouth); }
+  else if (ms === 'grin' && m < .2) { o.strokeStyle = TC.mouth; o.lineWidth = 7 * s; o.beginPath(); o.arc(0, my - 14 * s, 30 * s, .25 * Math.PI, .75 * Math.PI); o.stroke(); }
+  else if (ms === 'chomp' && m < .08) { o.strokeStyle = TC.mouth; o.lineWidth = 7 * s; o.beginPath(); o.moveTo(-20 * s, my); o.quadraticCurveTo(0, my + 5 * s, 20 * s, my); o.stroke(); }
+  else { const w = (24 + m * 14 + (ms === 'pant' ? 6 : 0)) * s, h = (4 + m * 38) * s; o.fillStyle = TC.mouth; o.beginPath(); o.ellipse(0, my + h * .35, w, h, 0, 0, Math.PI * 2); o.fill(); if (h > 14 * s) { tEll(o, 0, my + h * .9, w * .6, h * .32, TC.tongue); tRR(o, -w * .6, my - h * .62, w * 1.2, 7 * s, 3 * s, '#fff'); } }
+  if (p.crumbs) { for (let i = 0; i < 5; i++) { const a = (t * 3 + i * .7) % 1; tCirc(o, (-30 + i * 15) * s + Math.sin(i * 9) * 10 * s, my + 30 * s + a * 140 * s, 4 * s, '#d99a35'); } }
+  // 땀
+  const sw = p.sweat || 0; if (sw > 0) for (let i = 0; i < 3; i++) { const a = ((t * .6 + i * .37) % 1); o.globalAlpha = sw * (1 - a); o.fillStyle = '#8fd0ff'; const sx = (i === 0 ? -80 : i === 1 ? 84 : 60) * s, sy = (-60 + a * 120) * s; o.beginPath(); o.moveTo(sx, sy - 14 * s); o.quadraticCurveTo(sx + 10 * s, sy + 4 * s, sx, sy + 8 * s); o.quadraticCurveTo(sx - 10 * s, sy + 4 * s, sx, sy - 14 * s); o.fill(); o.globalAlpha = 1; }
+  if (p.steamHead) for (let i = 0; i < 4; i++) { const a = (t * .5 + i * .25) % 1; o.globalAlpha = .35 * (1 - a) * p.steamHead; tCirc(o, (-40 + i * 26) * s + Math.sin(t * 2 + i) * 10 * s, -110 * s - a * 120 * s, (16 + a * 30) * s, '#fff'); o.globalAlpha = 1; }
+  o.restore();
+  arm('l', p.lh, p.lhIt, p.lhAng); arm('r', p.rh, p.rhIt, p.rhAng);
+  o.restore();
+}
+// ---------- 옆모습 캐릭터 (걷기·오르기) ----------
+// q: { x, y(발 바닥), s, ph(걸음 위상 0~1 반복), slope(라디안), lean, effort 0~1, wind, down(내려가기), mouth, eyes }
+function tGuySide(o, q, t) {
+  const s = q.s, L = 120 * s, ph = q.ph * Math.PI * 2, eff = q.effort || 0;
+  o.save(); o.translate(q.x, q.y); o.rotate(-(q.slope || 0));
+  const bob = Math.abs(Math.sin(ph)) * -10 * s, hip = { x: 0, y: -2 * L + bob + (q.down ? Math.abs(Math.sin(ph)) * 6 * s : 0) };
+  const leg = (off, back) => { const a = Math.sin(ph + off); const foot = { x: a * 55 * s, y: -Math.max(0, Math.cos(ph + off)) * 26 * s * (q.down ? .6 : 1) };
+    const knee = tIK(hip, foot, L, L, 1); const col = back ? '#262b35' : TC.pants; tLimb(o, hip, knee, 46 * s, col); tLimb(o, knee, foot, 40 * s, col); tRR(o, foot.x - 16 * s, foot.y - 14 * s, 50 * s, 24 * s, 10 * s, TC.boot); };
+  leg(Math.PI, true);
+  // 배낭
+  const lean = (q.lean ?? .25) + eff * .22; o.save(); o.translate(hip.x, hip.y); o.rotate(lean);
+  tRR(o, -112 * s, -230 * s, 80 * s, 170 * s, 26 * s, '#c0392b'); tRR(o, -106 * s, -150 * s, 66 * s, 40 * s, 12 * s, '#a93226');
+  // 몸통
+  tRR(o, -58 * s, -250 * s, 116 * s, 260 * s, 50 * s, TC.jacket);
+  // 뒤팔(스틱)
+  const armSw = Math.sin(ph) * .9; const shp = { x: 0, y: -210 * s };
+  const hand = (sw) => ({ x: shp.x + Math.sin(sw) * 120 * s + 40 * s, y: shp.y + Math.cos(sw) * 150 * s });
+  const hb = hand(-armSw); tLimb(o, shp, hb, 40 * s, '#1a1d23'); tItem(o, { k: 'pole', len: 230 }, hb, s, -lean + .1, t); tCirc(o, hb.x, hb.y, 20 * s, TC.skinD);
+  // 머리 (옆얼굴)
+  const hx = 18 * s, hy = -330 * s + Math.sin(ph * 2) * 3 * s;
+  o.save(); o.translate(hx, hy); o.rotate(-lean * .6 + (q.down ? .15 : 0));
+  tCirc(o, 0, 0, 84 * s, TC.skin); tEll(o, 80 * s, 14 * s, 14 * s, 16 * s, TC.skin);   // 얼굴 + 코
+  o.fillStyle = TC.hair; o.beginPath(); o.arc(-6 * s, -14 * s, 86 * s, Math.PI * .95, Math.PI * 1.9); o.closePath(); o.fill(); tEll(o, -30 * s, -4 * s, 52 * s, 60 * s, TC.hair, .3);
+  tEll(o, -18 * s, 10 * s, 15 * s, 22 * s, TC.skinD);   // 귀
+  o.fillStyle = TC.band; o.beginPath(); o.ellipse(-4 * s, -34 * s, 90 * s, 22 * s, -.08, 0, Math.PI * 2); o.fill();
+  for (let k = 0; k < 2; k++) { o.beginPath(); o.moveTo(-86 * s, -34 * s); o.quadraticCurveTo(-130 * s, (-30 + k * 12) * s + Math.sin(t * 9 + k) * 8 * s, -170 * s - (q.wind || .3) * 50 * s, (-10 + k * 26) * s + Math.sin(t * (8 + (q.wind || .3) * 12) + k) * 16 * s); o.lineWidth = 13 * s; o.strokeStyle = TC.band; o.lineCap = 'round'; o.stroke(); }
+  const E = q.eyes || 'open', bl = tBlink(t); if (E === 'squint' || bl > .5) { o.strokeStyle = '#231c1a'; o.lineWidth = 6 * s; o.beginPath(); o.moveTo(34 * s, -6 * s); o.lineTo(54 * s, -2 * s); o.stroke(); } else { tEll(o, 46 * s, -6 * s, 8 * s, 11 * s, '#fff'); tEll(o, 50 * s, -5 * s, 5 * s, 7 * s, '#231c1a'); }
+  o.strokeStyle = TC.hair; o.lineWidth = 6 * s; o.beginPath(); o.moveTo(30 * s, (-26 + (E === 'squint' ? 8 : 0)) * s); o.lineTo(60 * s, -24 * s); o.stroke();
+  const m = tcl(q.mouth || 0); tEll(o, 58 * s, 46 * s, (8 + m * 6) * s, (3 + m * 16) * s, TC.mouth);
+  if (eff > .3) { o.globalAlpha = eff * .7; tEll(o, 30 * s, 34 * s, 18 * s, 10 * s, '#ff8b7b'); o.globalAlpha = 1; }
+  if (eff > .2) for (let i = 0; i < 2; i++) { const a = ((t * .7 + i * .5) % 1); o.globalAlpha = eff * (1 - a); o.fillStyle = '#8fd0ff'; const sx = (10 + i * 30) * s, sy = (-50 + a * 100) * s; o.beginPath(); o.moveTo(sx, sy - 12 * s); o.quadraticCurveTo(sx + 9 * s, sy + 4 * s, sx, sy + 7 * s); o.quadraticCurveTo(sx - 9 * s, sy + 4 * s, sx, sy - 12 * s); o.fill(); o.globalAlpha = 1; }
+  // 입김 (숨 쉴 때마다)
+  if (q.cold !== false) { const per = eff > .5 ? .55 : .9, a = (t % per) / per; o.globalAlpha = .45 * (1 - a); tCirc(o, 90 * s + a * 80 * s, 50 * s - a * 20 * s, (12 + a * 30) * s, '#ffffff'); o.globalAlpha = 1; }
+  o.restore();
+  // 앞팔(스틱)
+  const hf = hand(armSw); tLimb(o, shp, hf, 42 * s, TC.jacketL); tItem(o, { k: 'pole', len: 230 }, hf, s, -lean + .1, t); tCirc(o, hf.x, hf.y, 21 * s, TC.skin);
+  o.restore();
+  leg(0, false);
+  o.restore();
+}
+// ---------- 배경 ----------
+function tSky(o, top, bot) { const g = o.createLinearGradient(0, 0, 0, SH); g.addColorStop(0, top); g.addColorStop(1, bot); o.fillStyle = g; o.fillRect(0, 0, SW, SH); }
+function tRidges(o, t, spd, cols, base) { cols.forEach((c, i) => { const k = (i + 1) / cols.length, off = (t * spd * k * 60) % 900; o.fillStyle = c; o.beginPath(); o.moveTo(0, SH);
+  for (let x = -900; x <= SW + 900; x += 30) { const X = x - off, y = SH * base[i] - (Math.sin(x * .004 + i * 2) * 80 + Math.sin(x * .011 + i) * 40) * (1 - k * .4); o.lineTo(X, y); } o.lineTo(SW, SH); o.closePath(); o.fill(); }); }
+function tTrees(o, t, spd, y0, sc, col, snow) { const gap = 210 * sc, off = (t * spd) % gap; for (let x = -gap; x < SW + gap; x += gap) { const X = x - off, h = 260 * sc * (.8 + .3 * Math.sin(x * 1.7)); o.fillStyle = col; for (let k = 0; k < 3; k++) { o.beginPath(); o.moveTo(X, y0 - h + k * h * .28); o.lineTo(X - h * (.28 + k * .07), y0 - h * .45 + k * h * .3); o.lineTo(X + h * (.28 + k * .07), y0 - h * .45 + k * h * .3); o.closePath(); o.fill();
+      if (snow) { o.fillStyle = 'rgba(255,255,255,.9)'; o.beginPath(); o.moveTo(X, y0 - h + k * h * .28); o.lineTo(X - h * .12, y0 - h * .8 + k * h * .3); o.lineTo(X + h * .12, y0 - h * .8 + k * h * .3); o.closePath(); o.fill(); o.fillStyle = col; } } tRR(o, X - 9 * sc, y0 - h * .2, 18 * sc, h * .25, 4, '#4a3426'); } }
+function tSnow(o, t, n, wind, big) { o.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < n; i++) { const sp = 60 + (i * 37 % 90), x = ((i * 173 + t * (wind * 600 + 20)) % (SW + 200)) - 100 + Math.sin(t + i) * 20, y = ((i * 97 + t * sp) % (SH + 40)) - 20; const r = (big ? 3 : 2) + (i % 3); if (wind > .5) { o.fillRect(x, y, r * 6, r * .8); } else { o.beginPath(); o.arc(x, y, r, 0, Math.PI * 2); o.fill(); } } }
+function tGround(o, slope, col, snowCol, yAt) { o.fillStyle = col; o.beginPath(); o.moveTo(0, SH); o.lineTo(0, yAt(0)); o.lineTo(SW, yAt(SW)); o.lineTo(SW, SH); o.closePath(); o.fill(); o.fillStyle = snowCol; o.beginPath(); o.moveTo(0, yAt(0) + 30); o.lineTo(0, yAt(0)); o.lineTo(SW, yAt(SW)); o.lineTo(SW, yAt(SW) + 30); o.closePath(); o.fill(); }
+function tPubBG(o, t) { tSky(o, '#5b3524', '#2b1810'); for (let i = 0; i < 5; i++) tRR(o, SW * (.06 + i * .19), SH * .08, SW * .14, SH * .2, 10, 'rgba(255,220,160,.12)');
+  const g = o.createRadialGradient(SW / 2, SH * .05, 20, SW / 2, SH * .3, SH * .8); g.addColorStop(0, 'rgba(255,214,140,.45)'); g.addColorStop(1, 'rgba(255,214,140,0)'); o.fillStyle = g; o.fillRect(0, 0, SW, SH);
+  tCirc(o, SW / 2, SH * .03, 26, '#ffe6a8'); o.strokeStyle = '#2a1a12'; o.lineWidth = 3; o.beginPath(); o.moveTo(SW / 2, 0); o.lineTo(SW / 2, SH * .03); o.stroke(); }
+function tTable(o, y) { tRR(o, -20, y, SW + 40, SH - y + 20, 0, '#8a5a34'); tRR(o, -20, y, SW + 40, 26, 0, '#a7713f'); for (let i = 0; i < 6; i++) { o.strokeStyle = 'rgba(60,35,18,.25)'; o.lineWidth = 3; o.beginPath(); o.moveTo(0, y + 40 + i * 30); o.lineTo(SW, y + 46 + i * 30); o.stroke(); } }
+function tSteam(o, x, y, w, t, k = 1) { for (let i = 0; i < 9; i++) { const a = ((t * .45 + i * .11) % 1), xx = x + (i - 4) * w / 9 + Math.sin(t * 1.7 + i) * 18 * (1 + a), yy = y - a * 260, r = 20 + a * 55; const g = o.createRadialGradient(xx, yy, 0, xx, yy, r); g.addColorStop(0, `rgba(255,255,255,${.22 * k * Math.sin(a * Math.PI)})`); g.addColorStop(1, 'rgba(255,255,255,0)'); o.fillStyle = g; o.fillRect(xx - r, yy - r, r * 2, r * 2); } }
+function tPajeonPlate(o, x, y, s, eaten, t, sizzle) { tEll(o, x, y + 10 * s, 190 * s, 52 * s, '#2a2a2a'); tEll(o, x, y, 180 * s, 46 * s, '#3a3a3a'); o.save(); o.beginPath(); o.ellipse(x, y - 4 * s, 150 * s, 36 * s, 0, 0, Math.PI * 2); o.clip();
+  tEll(o, x, y - 4 * s, 150 * s, 36 * s, '#e0a33c'); for (let i = 0; i < 14; i++) { o.strokeStyle = '#4f9a3a'; o.lineWidth = 6 * s; o.beginPath(); o.moveTo(x + (-120 + i * 18) * s, y - 20 * s + (i % 3) * 10 * s); o.lineTo(x + (-100 + i * 18) * s, y + 6 * s); o.stroke(); }
+  for (let i = 0; i < 18; i++) tCirc(o, x + Math.sin(i * 7.3) * 130 * s, y - 4 * s + Math.cos(i * 3.1) * 26 * s, 6 * s, '#a6621c');
+  if (eaten > 0) { o.globalCompositeOperation = 'destination-out'; tEll(o, x + 150 * s, y - 4 * s, 160 * s * eaten, 60 * s, '#000'); o.globalCompositeOperation = 'source-over'; } o.restore();
+  if (sizzle) for (let i = 0; i < 12; i++) { const k = Math.max(0, Math.sin(t * 9 + i * 2.1)) ** 8; if (k > .1) tCirc(o, x + Math.sin(i * 5.7) * 140 * s, y - 6 * s + Math.cos(i * 2.3) * 26 * s, (2 + k * 4) * s, `rgba(255,240,200,${k})`); } }
+function tStewPot(o, x, y, s, t, boil) { tEll(o, x, y + 40 * s, 150 * s, 30 * s, '#1b1b1b'); o.fillStyle = '#2b2b2b'; o.beginPath(); o.moveTo(x - 140 * s, y); o.quadraticCurveTo(x - 140 * s, y + 70 * s, x, y + 72 * s); o.quadraticCurveTo(x + 140 * s, y + 70 * s, x + 140 * s, y); o.closePath(); o.fill();
+  tEll(o, x, y, 140 * s, 34 * s, '#3c3c3c'); tEll(o, x, y + 2 * s, 124 * s, 28 * s, '#c33b1f'); tRR(o, x - 60 * s, y - 8 * s, 34 * s, 22 * s, 4 * s, '#f5f0e4'); tRR(o, x + 20 * s, y - 2 * s, 30 * s, 20 * s, 4 * s, '#f5f0e4'); tEll(o, x - 10 * s, y + 8 * s, 26 * s, 12 * s, '#d98060'); o.strokeStyle = '#3f8f2f'; o.lineWidth = 5 * s; o.beginPath(); o.moveTo(x + 50 * s, y - 10 * s); o.lineTo(x + 90 * s, y + 4 * s); o.stroke();
+  for (let i = 0; i < (boil ? 14 : 6); i++) { const a = ((t * (boil ? 2.4 : 1.2) + i * .37) % 1); if (a > .8) continue; tCirc(o, x + Math.sin(i * 4.1) * 100 * s, y + 4 * s + Math.cos(i * 2.7) * 18 * s, (3 + a * 9) * s, `rgba(255,170,140,${.8 - a})`); } tSteam(o, x, y - 20 * s, 220 * s, t, boil ? 1.2 : .7); }
+// ---------- 장면들 ----------
+const TOON_SC = {
+  // 산 오르기 (옆모습, 오르막 숲길)
+  climb: (o, t, a, opt = {}) => { const eff = opt.eff ?? .35, spd = opt.spd ?? 120, dawn = opt.dawn;
+    tSky(o, dawn ? '#ffb27a' : '#7ec8ff', dawn ? '#ffe3c4' : '#e6f4ff'); tRidges(o, t, spd / 300, ['#c9d6e6', '#a9bccf', '#8aa0b8'], [.45, .55, .62]);
+    const sl = opt.slope ?? .12, yAt = x => SH * .86 - (x - SW / 2) * Math.tan(sl); tTrees(o, t, spd * .6, SH * .72, SH / 1080 * .9, '#2f5d4a', true);
+    tGround(o, sl, '#e9eff5', '#ffffff', yAt); if (opt.stairs) { const gap = 70, off = (t * spd) % gap; for (let x = -gap; x < SW + gap; x += gap) { const X = x - off; o.fillStyle = '#8a6a4a'; o.fillRect(X, yAt(X) - 6, gap * .78, 12); } }
+    tTrees(o, t, spd * 1.6, SH * 1.02, SH / 1080 * 1.2, '#1f4636', true);
+    const pa = tEv(t, ['헉헉', '숨'], 0, 3.6), pant = pa ? 1 : 0, talk = tTalk(t);
+    tGuySide(o, { x: SW * .46, y: yAt(SW * .46) + 4, s: SH / 1080 * .78, ph: (t * (opt.cad ?? .9)) % 1, slope: sl, effort: tcl(eff + pant * .4), wind: opt.wind ?? .3, mouth: Math.max(talk, pant * (.5 + .5 * Math.abs(Math.sin(t * 6)))), eyes: eff > .6 || pant ? 'squint' : 'open', down: opt.down }, t);
+    tSnow(o, t, opt.snow ?? 50, opt.wind ?? .1, false); },
+  // 바위에 앉아 헐떡이기 (앞모습)
+  rest: (o, t, a) => { tSky(o, '#9fd3ff', '#eef7ff'); tRidges(o, 0, 0, ['#c9d6e6', '#a9bccf'], [.5, .6]); tTrees(o, 0, 0, SH * .78, SH / 1080 * .9, '#2f5d4a', true); o.fillStyle = '#f2f6fa'; o.fillRect(0, SH * .78, SW, SH * .22);
+    tEll(o, SW / 2, SH * .9, 260 * SH / 1080, 90 * SH / 1080, '#8d8d94'); tEll(o, SW / 2, SH * .86, 240 * SH / 1080, 50 * SH / 1080, '#ffffff');
+    const s = SH / 1080 * .9, wipe = (a % 7) > 4.6 && (a % 7) < 6, wk = wipe ? Math.sin(((a % 7) - 4.6) / 1.4 * Math.PI) : 0, pa = tEv(t, ['헉헉', '숨'], 0, 3.6), talk = tTalk(t), pant = .55 + (pa ? .45 : 0);
+    tGuyFront(o, { x: SW / 2, y: SH * .84, s, outfit: 'jacket', breathe: 1.1, breathAmp: 10 * pant, lean: .1, headY: 14 + Math.sin(t * 7) * 3 * pant, eyes: 'squint', mouth: Math.max(talk, pant * (.45 + .4 * Math.abs(Math.sin(t * 7)))), mShape: 'pant', sweat: 1, steamHead: 1, blush: .8,
+      lh: { x: SW / 2 - 150 * s, y: SH * .84 + 40 * s }, rh: wipe ? { x: SW / 2 + 60 * s - wk * 120 * s, y: SH * .84 - 420 * s } : { x: SW / 2 + 150 * s, y: SH * .84 + 40 * s } }, t);
+    tSnow(o, t, 30, .05, false); },
+  // 강풍 능선 (옆모습, 몸을 숙이고 버팀)
+  wind: (o, t, a) => { tSky(o, '#9cb7d4', '#e3ecf5'); tRidges(o, t, .1, ['#d6e1ec', '#b8c7d8'], [.6, .7]); const sl = .18, yAt = x => SH * .84 - (x - SW / 2) * Math.tan(sl); tGround(o, sl, '#eef3f8', '#ffffff', yAt);
+    const gust = .6 + .4 * Math.sin(t * 1.3) ** 2; o.save(); o.translate(Math.sin(t * 13) * 3 * gust, 0);
+    tGuySide(o, { x: SW * .5, y: yAt(SW * .5) + 4, s: SH / 1080 * .8, ph: (t * .45) % 1, slope: sl, lean: .55 + gust * .15, effort: .9, wind: 1, mouth: Math.max(tTalk(t), .4 + .3 * Math.sin(t * 6)), eyes: 'squint' }, t); o.restore(); tSnow(o, t, 160, gust, true); },
+  // 정상 (백록담) — 두 팔 번쩍
+  summit: (o, t, a) => { tSky(o, '#3d8ff0', '#cfe6ff'); o.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 7; i++) tEll(o, (i * 330 + t * 20) % (SW + 400) - 200, SH * .62 + (i % 2) * 30, 220, 50, 'rgba(255,255,255,.8)');
+    tEll(o, SW * .5, SH * .62, SW * .42, SH * .1, '#dde8f2'); tEll(o, SW * .5, SH * .63, SW * .34, SH * .06, '#f8fbff'); o.fillStyle = '#f4f8fc'; o.fillRect(0, SH * .74, SW, SH * .26);
+    tRR(o, SW * .76, SH * .48, 90 * SH / 1080, 260 * SH / 1080, 12, '#7d7a72');   // 표지석
+    const s = SH / 1080 * .85, up = tease(a / .8), jump = a < 2.2 ? Math.abs(Math.sin(a * 5)) * 18 * (1 - a / 2.2) : 0, talk = tTalk(t);
+    tGuyFront(o, { x: SW * .42, y: SH * .9 - jump * s, s, outfit: 'jacket', wind: .9, eyes: talk > .05 ? 'open' : 'happy', mouth: Math.max(talk, .25), mShape: talk > .05 ? 'talk' : 'grin', blush: .7, breathe: .6, breathAmp: 6,
+      lh: { x: SW * .42 - tlerp(150, 190, up) * s, y: SH * .9 - tlerp(0, 520, up) * s }, rh: { x: SW * .42 + tlerp(150, 190, up) * s, y: SH * .9 - tlerp(0, 520, up) * s } }, t);
+    tSnow(o, t, 60, .6, false); },
+  // 시작 인사 (새벽 등산로 입구, 앞모습, 손 흔들기)
+  hello: (o, t, a, opt = {}) => { const dusk = opt.dusk; tSky(o, dusk ? '#2d3a6b' : '#1f2b4d', dusk ? '#f39a6b' : '#7f9cc9'); tRidges(o, 0, 0, ['#3c4a6e', '#2c3756'], [.55, .65]); tTrees(o, 0, 0, SH * .8, SH / 1080 * .9, '#1d2c3a', true); o.fillStyle = '#e3e9f2'; o.fillRect(0, SH * .8, SW, SH * .2);
+    tRR(o, SW * .72, SH * .45, 20, SH * .35, 4, '#5a3d28'); tRR(o, SW * .66, SH * .43, 240, 70, 8, '#7a5233');   // 나무 표지판
+    const s = SH / 1080 * .85, talk = tTalk(t), wave = !opt.drink && a < 3.5 ? Math.sin(a * 8) : 0;
+    const dr = opt.drink ? tEv(t, ['꿀꺽'], .6, 1.0) : null; const dk = dr ? tease((t - dr.t + .6) / .4) * (1 - tease((t - dr.t - .6) / .4)) : 0;
+    const head = { x: SW / 2, y: SH * .98 - 430 * s };
+    tGuyFront(o, { x: SW / 2, y: SH * .98, s, outfit: 'jacket', eyes: dk > .3 ? 'closed' : talk > .05 ? 'open' : 'happy', mouth: dk > .3 ? .2 : talk, mShape: dk > .3 ? 'o' : 'talk', tilt: -dk * .25, headY: -dk * 10, gulp: dr ? Math.max(0, Math.sin((t - dr.t) * 2 * Math.PI * 1.4)) * dk : 0, blush: .3, breathe: .3,
+      lh: { x: SW / 2 - 150 * s, y: SH * .98 + 30 * s }, rh: opt.drink ? tlp({ x: SW / 2 + 160 * s, y: SH * .98 - 40 * s }, { x: head.x + 30 * s, y: head.y + 120 * s }, dk) : { x: SW / 2 + 230 * s + wave * 30 * s, y: SH * .98 - (wave ? 470 : 0) * s - Math.abs(wave) * 20 * s },
+      rhIt: opt.drink ? { k: 'bottle' } : opt.poles ? { k: 'pole', len: 200 } : null, rhAng: opt.drink ? tlerp(0, -2.2, dk) : 0 }, t);
+    if (!dusk) tSnow(o, t, 40, .05, false); },
+  // 식당 — 먹방 (앞모습, 효과음에 맞춰 손·입·목이 움직임)
+  pub: (o, t, a) => { tPubBG(o, t); const s = SH / 1080 * 1.08, cx = SW / 2, tableY = SH * .76, head = { x: cx, y: tableY - 430 * s };
+    const bowlRest = { x: cx - 300 * s, y: tableY + 60 * s }, mouth = { x: head.x, y: head.y + 52 * s };
+    let P = { x: cx, y: tableY + 20 * s, s, outfit: 'hoodie', breathe: .25, blush: .25 + .1 * tCount(t, '꼴깍'), eyes: 'open', mouth: tTalk(t), mShape: 'talk',
+      lh: { x: cx - 180 * s, y: tableY + 30 * s }, rh: { x: cx + 200 * s, y: tableY + 30 * s }, rhIt: { k: 'chop' }, rhAng: .2 };
+    const eaten = Math.min(.8, tCount(t, '바삭') * .16), wineLvl = tcl(.15 + tCount(t, '따르기') * .8 - tCount(t, '꼴깍') * .3, .05, .95);
+    let bowl = { pos: bowlRest, ang: 0, held: false, level: wineLvl }, extraFront = null;
+    const ev = tEv(t, ['따르기', '사발', '꼴깍', '탁', '바삭', '쩝쩝', '후후', '호로록', '꿀꺽'], .7, 2.6);
+    if (ev) { const u = t - ev.t, inn = k => tease((u + k) / .4);
+      if (ev.id === '따르기' && u < 2.2) { const k = inn(.5) * (1 - tease((u - 1.8) / .4)); P.rh = tlp(P.rh, { x: bowlRest.x + 140 * s, y: bowlRest.y - 190 * s }, k); P.rhIt = { k: 'kettle' }; P.rhAng = -.7 * k; P.look = -1; bowl.level = tcl(wineLvl - .8 + tcl(u / 1.8) * .8, .05, .95);
+        if (u > 0 && u < 1.8) extraFront = () => { o.strokeStyle = 'rgba(244,240,228,.95)'; o.lineWidth = 10 * s; o.beginPath(); o.moveTo(bowlRest.x + 40 * s, bowlRest.y - 150 * s); o.quadraticCurveTo(bowlRest.x + 10 * s, bowlRest.y - 90 * s, bowlRest.x, bowlRest.y - 20 * s); o.stroke(); }; }
+      else if (ev.id === '사발' && u < 1) { const k = inn(.6) * (1 - tease((u - .6) / .4)); bowl = { pos: tlp(bowlRest, { x: cx - 40 * s, y: head.y + 160 * s }, k), ang: 0, held: true, level: wineLvl, big: 1 + k * .35 }; P.lh = { x: bowl.pos.x - 60 * s, y: bowl.pos.y + 10 * s }; P.rh = { x: bowl.pos.x + 60 * s, y: bowl.pos.y + 10 * s }; P.rhIt = null; P.eyes = 'happy'; P.mShape = 'grin'; P.mouth = .1; }
+      else if (ev.id === '꼴깍' && u < 1.6) { const k = inn(.7) * (1 - tease((u - 1.2) / .4)); bowl = { pos: tlp(bowlRest, { x: mouth.x, y: mouth.y + 20 * s }, k), ang: -1.1 * k, held: true, level: wineLvl }; P.lh = { x: bowl.pos.x - 55 * s, y: bowl.pos.y + 30 * s }; P.rh = { x: bowl.pos.x + 55 * s, y: bowl.pos.y + 30 * s }; P.rhIt = null;
+        P.tilt = 0; P.headY = -26 * k; P.eyes = k > .5 ? 'closed' : 'open'; P.mouth = .3; P.mShape = 'o'; let g = 0; for (let i = 0; i < 3; i++) { const d = u - i * .42; if (d > 0 && d < .4) g = Math.max(g, Math.sin(d / .4 * Math.PI)); } P.gulp = g * k; }
+      else if (ev.id === '탁' && u < .5) { P.eyes = 'happy'; P.mShape = 'grin'; P.mouth = .1; }
+      else if (ev.id === '바삭' && u < 1.4) { const k = inn(.45) * (1 - tease((u - 1.05) / .35)); const near = tlp({ x: cx + 120 * s, y: tableY - 40 * s }, { x: mouth.x + 70 * s, y: mouth.y + 115 * s }, k);
+        let open = 0; for (const b of [0, .62]) { const d = u - b; if (d > -.3 && d < 0) open = Math.max(open, 1 + d / .3); }
+        P.rh = near; P.rhIt = { k: 'chop', food: 'pajeon', left: tcl(1 - (u > 0 ? .4 : 0) - (u > .62 ? .4 : 0)) }; P.rhAng = -.55 * k; P.mouth = open; P.mShape = 'talk'; P.eyes = open > .5 ? 'wide' : 'open'; P.cheek = u > 0 ? .5 : 0; P.crumbs = u > 0 && u < 1.2; P.headX = -6 * k; }
+      else if (ev.id === '쩝쩝' && u < 2.6) { let ch = 0; for (let i = 0; i < 6; i++) { const d = u - i * .37; if (d > -.18 && d < .2) ch = Math.max(ch, d < 0 ? 1 + d / .18 : 1 - d / .2); } P.mouth = ch * .35; P.mShape = 'chomp'; P.cheek = .6 + .3 * (1 - ch); P.eyes = 'happy'; P.headY = Math.sin(u * 2 * Math.PI / .37) * 3; P.blush += .2; }
+      else if (ev.id === '후후' && u < 1.3) { const k = inn(.4) * (1 - tease((u - 1) / .3)); P.rh = tlp(P.rh, { x: mouth.x + 60 * s, y: mouth.y + 150 * s }, k); P.rhIt = { k: 'spoon' }; P.rhAng = -.4 * k; P.mShape = 'purse'; P.mouth = .1; P.eyes = 'open'; P.cheek = .15 + .25 * Math.abs(Math.sin(u * Math.PI / .52));
+        extraFront = () => { for (let i = 0; i < 6; i++) { const a2 = ((u * 1.5 + i * .17) % 1); o.globalAlpha = .3 * (1 - a2); tCirc(o, mouth.x + 60 * s + a2 * 160 * s, mouth.y + 70 * s - a2 * 40 * s, (14 + a2 * 30) * s, '#fff'); } o.globalAlpha = 1; }; }
+      else if (ev.id === '호로록' && u < 1.1) { const k = inn(.25) * (1 - tease((u - .8) / .3)); P.rh = tlp(P.rh, { x: mouth.x + 40 * s, y: mouth.y + 118 * s }, k); P.rhIt = { k: 'spoon', full: u < .55 }; P.rhAng = -.7 * k; P.mShape = 'o'; P.mouth = .15; P.cheek = 0; P.eyes = u > .6 ? 'closed' : 'squint'; P.gulp = u > .6 && u < 1 ? Math.sin((u - .6) / .4 * Math.PI) : 0; }
+      else if (ev.id === '꿀꺽' && u < .7) { P.gulp = Math.sin(tcl(u / .6) * Math.PI); P.eyes = 'closed'; P.mouth = 0; P.mShape = 'chomp'; } }
+    // 식탁 뒤 몸 → 식탁 → 음식 → 손(앞)
+    tGuyFront(o, P, t); tTable(o, tableY);
+    tStewPot(o, cx + 330 * s, tableY + 70 * s, s * .9, t, tEv(t, ['보글'], 0, 2.6));
+    tPajeonPlate(o, cx + 30 * s, tableY + 110 * s, s * .9, eaten, t, tEv(t, ['지글'], 0, 2.6));
+    for (const [dx, c] of [[-520, '#d94b2b'], [-430, '#e8d36a'], [520, '#6aa84f']]) { tEll(o, cx + dx * s, tableY + 150 * s, 50 * s, 16 * s, '#f4f1ea'); tEll(o, cx + dx * s, tableY + 146 * s, 36 * s, 10 * s, c); }
+    o.save(); o.translate(bowl.pos.x, bowl.pos.y); o.rotate(bowl.ang); o.scale(bowl.big || 1, bowl.big || 1); tItem(o, { k: 'bowl', level: bowl.level }, { x: 0, y: 0 }, s, 0, t); o.restore();
+    if (bowl.held) { tCirc(o, P.lh.x, P.lh.y, 24 * s, TC.skin); tCirc(o, P.rh.x, P.rh.y, 24 * s, TC.skin); }
+    if (extraFront) extraFront(); },
+  // 음식 클로즈업들
+  pajeon: (o, t, a) => { tSky(o, '#3a2418', '#1c120c'); const s = SH / 1080 * 2.2; tEll(o, SW / 2, SH * .62, 900 * SH / 1080, 260 * SH / 1080, '#111'); tPajeonPlate(o, SW / 2, SH * .6, s, tCount(t, '바삭') * .1, t, true); tSteam(o, SW / 2, SH * .5, 700, t, .8);
+    const ev = tEv(t, ['바삭'], .5, 1.2); if (ev) { const u = t - ev.t, k = tease((u + .5) / .4); tItem(o, { k: 'chop', food: 'pajeon', left: u > 0 ? .6 : 1 }, { x: SW * .62, y: SH * .55 - k * 120 - (u > .2 ? (u - .2) * 400 : 0) }, SH / 1080 * 1.6, -.3, t); } },
+  stew: (o, t, a) => { tSky(o, '#3a2418', '#1c120c'); tStewPot(o, SW / 2, SH * .55, SH / 1080 * 2.6, t, true); const ev = tEv(t, ['호로록', '후후'], .5, 1.1); if (ev) { const u = t - ev.t, k = tease((u + .5) / .4); tItem(o, { k: 'spoon' }, { x: SW * .56, y: SH * .62 - k * 160 }, SH / 1080 * 1.8, -.2, t); } },
+  wine: (o, t, a) => { tSky(o, '#3a2418', '#1c120c'); const s = SH / 1080 * 3; const ev = tEv(t, ['따르기'], 0, 2.2), lv = ev ? tcl((t - ev.t) / 1.8) * .9 : tCount(t, '따르기') ? .9 : .1;
+    tItem(o, { k: 'bowl', level: lv }, { x: SW / 2, y: SH * .62 }, s, 0, t);
+    if (ev && t - ev.t < 1.9) { tItem(o, { k: 'kettle' }, { x: SW / 2 + 330, y: SH * .2 }, SH / 1080 * 1.8, -.6, t); o.strokeStyle = 'rgba(244,240,228,.95)'; o.lineWidth = 22; o.beginPath(); o.moveTo(SW / 2 + 150, SH * .24); o.quadraticCurveTo(SW / 2 + 40, SH * .35, SW / 2, SH * .55); o.stroke();
+      for (let i = 0; i < 8; i++) { const k = (t * 3 + i * .13) % 1; tCirc(o, SW / 2 + Math.sin(i * 3) * 80 * k, SH * .56 - k * 60, 6, `rgba(255,255,255,${1 - k})`); } } },
+};
+// 장면 등록: [장면:T_climb] 등
+const TOON_IDS = { T_hello: ['hello', { poles: true }], T_climb: ['climb', { eff: .3, dawn: true }], T_stairs: ['climb', { eff: .7, stairs: true, slope: .2, spd: 70, cad: .6 }], T_rest: ['rest'], T_wind: ['wind'], T_summit: ['summit'],
+  T_descend: ['climb', { eff: .55, slope: -.16, spd: 90, cad: .7, down: true }], T_gate: ['hello', { dusk: true, drink: true }], T_pub: ['pub'], T_pajeon: ['pajeon'], T_stew: ['stew'], T_wine: ['wine'] };
+for (const [id, [fn, opt]] of Object.entries(TOON_IDS)) SCENES[id] = (c, r) => { const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); const f = (o, t, cam, sc) => { o.save(); o.setTransform(1, 0, 0, 1, 0, 0); TOON_SC[fn](o, t, t - ((sc && sc.t0) || 0), opt || {}); o.restore(); }; f.toon = true; return f; };
+
 const SFXT = { 바삭: 1.3, 지글: 2.6, 보글: 2.6, 후후: 1.1, 호로록: 1.0, 꼴깍: 1.4, 사발: .7, 숨: 3.2, 헉헉: 3.6, 스틱: 1.6, 자갈: 2.2, 따르기: 2.0, 탁: .4, 아이젠: 2.0, 후루룩: 1.5, 쩝쩝: 2.4, 꿀꺽: .6, 젓가락: .45, 아삭: 1.1, 비닐: 1.2, 비비기: 2.6, 버너: 2.8, 돌풍: 2.6, 쾅: .6, 경보: 1.6, 목탁: 1.6, 물방울: 1.2, 긁기: 2.2 };   // 대신맨 효과음 길이(초)
 const SFX_IDS = ['바삭', '지글', '보글', '후후', '호로록', '꼴깍', '사발', '숨', '헉헉', '스틱', '자갈', '따르기', '탁', '아이젠', '노크', '발소리', '심장', '바람', '종', '전화', '정적', '문', '차임', '방울', '끌림', '가지', '저음', '후루룩', '쩝쩝', '꿀꺽', '젓가락', '아삭', '비닐', '비비기', '버너', '돌풍', '쾅', '경보', '목탁', '물방울', '긁기'];   // 2026.12.04 대신맨: 먹방 ASMR·체험   // 2026.12.01 오컬트용: 방울·끌림·가지·저음
 const S = Object.assign({ engine: 'azure', key: '', region: 'koreacentral', main: 'ko-KR-InJoonNeural', sub: 'ko-KR-SunHiNeural', rate: -8, pitch: -3, bgm: .22, reverb: .2, channel: '', res: 1080, fps: 30, scenes: SCENE_IDS.join(',') },
@@ -751,7 +986,7 @@ async function buildProject(src) {
   await Promise.all(Array.from({ length: K }, async () => { while (q.length) { const i = q.shift(); bufs[i] = await TTS.get(says[i].text, voiceFor(says[i].who)); done++; msg(`음성 만드는 중… <b>${done}/${says.length}</b> 문장`, true); } }));
   const clips = [], scenes = [], sfx = [], breaths = [], chapters = []; let t = INTO(), si = 0, lastScene = -99, rot = 0; const pool = S.scenes.split(',').filter(x => SCENES[x]); if (!pool.length) pool.push(...SCENE_IDS);
   const nextAuto = () => pool[(rot++) % pool.length];
-  const fs0 = P.items.find(x => x.k === 'scene'); scenes.push({ t: 0, id: fs0 ? fs0.id : nextAuto(), mo: fs0 ? fs0.mo : '' }); lastScene = 0; const tagged = P.items.some(x => x.k === 'scene' && /^img\d/.test(x.id));
+  const fs0 = P.items.find(x => x.k === 'scene'); scenes.push({ t: 0, id: fs0 ? fs0.id : nextAuto(), mo: fs0 ? fs0.mo : '' }); lastScene = 0; const tagged = P.items.some(x => x.k === 'scene' && /^(img\d|T_)/.test(x.id));
   for (const it of P.items) {
     if (it.k === 'scene') { if (SCENES[it.id]) { const L = scenes[scenes.length - 1]; if (L.id === it.id) { L.mo = it.mo || L.mo; } else if (t - L.t < 1.2) { L.id = it.id; L.mo = it.mo; } else scenes.push({ t, id: it.id, mo: it.mo }); lastScene = t; } continue; }
     if (it.k === 'sfx') { sfx.push({ t, id: it.id }); t += it.id === '정적' ? 1.1 : it.id === '방울' ? 1.4 : SFXT[it.id] !== undefined ? SFXT[it.id] : it.id === '저음' ? .6 : it.id === '노크' || it.id === '심장' || it.id === '발소리' || it.id === '끌림' ? .9 : .5; continue; }
