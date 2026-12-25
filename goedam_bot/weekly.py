@@ -97,7 +97,7 @@ h1{font-size:22px;margin:6px 0 4px}p.s{color:#9aa0a8;margin:0 0 18px;font-size:1
 __LIST__
 </section><section class="sec" id="shorts"><p class="s">이야기마다 가장 무서운 도입부를 세로로 다시 만든 숏츠입니다. ⬇ 숏츠 받기 → 사진 앱에 저장 → YouTube 앱 [＋] → 쇼츠 → 영상 고르기 → 제목·설명·태그 버튼으로 복사해서 붙여 넣기</p>
 <div class="sg">__SHORTS__</div></section>
-</main><script>document.querySelectorAll('button[data-c]').forEach(b=>b.onclick=()=>{const o=b.textContent;navigator.clipboard.writeText(document.getElementById(b.dataset.c).textContent).then(()=>{b.textContent='복사됨 ✓';setTimeout(()=>b.textContent=o,1500)})});
+</main><script>const cp=async t=>{try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;top:0;opacity:0';document.body.appendChild(a);a.focus();a.select();a.setSelectionRange(0,t.length);const ok=document.execCommand('copy');a.remove();if(!ok){prompt('길게 눌러 복사하세요',t);throw e}}};document.querySelectorAll('button[data-c]').forEach(b=>b.onclick=()=>{const o=b.textContent;cp(document.getElementById(b.dataset.c).textContent).then(()=>{b.textContent='복사됨 ✓';setTimeout(()=>b.textContent=o,1500)})});
 function tab(t){document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===t));document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id===t))}
 document.querySelectorAll('.tabs a').forEach(a=>a.onclick=e=>{e.preventDefault();tab(a.dataset.t);history.replaceState(null,'','#'+a.dataset.t)});if(location.hash==='#shorts')tab('shorts');</script></body></html>'''
 
