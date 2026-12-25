@@ -123,7 +123,7 @@ def render_page(gd, db):
         img = v.get('short_thumb') or v['thumb']; sec = v.get('short_sec') or (v['sec'] if v['sec'] <= 180 else 0)
         ytl = f'<a href="https://studio.youtube.com/video/{html.escape(v["short_yt_id"])}/edit">▶ 유튜브 공개 설정</a>' if v.get('short_yt_id') else ''
         shorts.append(f'<div class="sv"><img src="thumbs/{html.escape(img)}" alt="" loading="lazy"><div class="b"><h2>{html.escape(part("제목") or v["title"])}</h2>'
-                      f'<div class="m">{v["date"]}' + (f' · {sec}초' if sec else '') + f'</div><div class="r"><a href="{html.escape(v["short_url"])}">⬇ 숏츠 받기</a>{ytl}</div>'
+                      f'<div class="m">{v["date"]}' + (f' · {sec}초' if sec else '') + (f' · <b>{html.escape(v["ch"])}</b>' if v.get("ch") else '') + f'</div><div class="r"><a href="{html.escape(v["short_url"])}">⬇ 숏츠 받기</a>{ytl}</div>'
                       f'<div class="r"><button data-c="st{k}">제목</button><button data-c="sd{k}">설명</button><button data-c="sg{k}">태그</button></div>'
                       f'<span id="st{k}" hidden>{html.escape(part("제목"))}</span><span id="sd{k}" hidden>{html.escape(part("설명"))}</span><span id="sg{k}" hidden>{html.escape(part("태그"))}</span></div></div>')
     page = PAGE.replace('__LIST__', '\n'.join(items) or '<p>아직 영상이 없습니다.</p>').replace('__SHORTS__', '\n'.join(shorts) or '<p class="s">아직 숏츠가 없습니다.</p>')
