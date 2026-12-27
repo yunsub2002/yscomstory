@@ -91,6 +91,7 @@ h1{font-size:22px;margin:6px 0 4px}p.s{color:#9aa0a8;margin:0 0 18px;font-size:1
 .tabs a.on{background:#b3261e;border-color:#b3261e;color:#fff}.sec{display:none}.sec.on{display:block}
 .sg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sv{background:#16181b;border:1px solid #2b2f35;border-radius:14px;overflow:hidden}.sv img{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;background:#000}
 .sv .b{padding:10px}.sv h2{font-size:14px;line-height:1.4}.sv .r{gap:6px}.sv .r a,.sv .r button{min-width:0;padding:9px 2px;font-size:12.5px;white-space:nowrap}
+.gal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.gal a{color:#e8e4dc;text-decoration:none;font-size:12px;text-align:center}.gal img{border-radius:8px;aspect-ratio:16/9}.gal span{display:block;padding:4px 0}
 </style></head><body><main><h1>괴담 영상 보관함</h1><p class="s">매주 월·목 저녁, 한 주제를 30분 동안 들려주는 미스터리·괴담 영상이 자동으로 만들어집니다. 유튜브 연결을 해 두면 유튜브에도 자동으로 올라갑니다 (구글 심사 전에는 비공개 → 「유튜브 공개 설정」 눌러서 공개로 바꾸기).</p>
 <nav class="tabs"><a href="#long" data-t="long" class="on">🎬 30분 이야기</a><a href="#shorts" data-t="shorts">📱 숏츠</a></nav>
 <section class="sec on" id="long">
@@ -104,6 +105,7 @@ document.querySelectorAll('.tabs a').forEach(a=>a.onclick=e=>{e.preventDefault()
 
 
 def render_page(gd, db):
+    gal = lambda v: ('<div class="m">사진 ' + str(len(v['photos'])) + '장 · 누르면 큰 사진을 받습니다</div><div class="gal">' + ''.join(f'<a href="{html.escape(p["url"])}"><img src="thumbs/{html.escape(p["t"])}" alt="{html.escape(p["n"])}" loading="lazy"><span>⬇ {html.escape(p["n"])}</span></a>' for p in v['photos']) + '</div>') if v.get("photos") else ''
     items = []
     for k, v in enumerate(db):
         if v.get('kind') == 'short': continue  # 1분 숏츠는 숏츠 탭에만
@@ -114,7 +116,7 @@ def render_page(gd, db):
               + (f'<a class="t" href="{html.escape(v["thumb_url"])}">⬇ 썸네일</a>' if v.get('thumb_url') else ''))
         up = ' · 유튜브에 올라감' if yt else ''
         items.append(f'<div class="v"><img src="thumbs/{html.escape(v["thumb"])}" alt="" loading="lazy"><div class="b"><h2>{html.escape(v["title"])}</h2>\n'
-                     f'<div class="m">{v["date"]} · {kind} · {m}분 {s:02d}초{up}</div><div class="r">{yt}{dl}<button data-c="d{k}">📋 설명 복사</button></div>\n'
+                     f'<div class="m">{v["date"]} · {kind} · {m}분 {s:02d}초{up}</div><div class="r">{yt}{dl}<button data-c="d{k}">📋 설명 복사</button></div>{gal(v)}\n'
                      f'<details><summary>제목·설명·태그 보기</summary><pre id="d{k}">{html.escape(v["yt"])}</pre></details></div></div>')
     shorts = []
     for k, v in enumerate(db):
